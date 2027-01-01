@@ -1,21 +1,22 @@
 'use client';
 
 import React, { useState } from 'react';
-import { 
-  Globe, 
-  Terminal, 
-  FileText, 
-  BarChart, 
-  Download, 
-  CheckCircle2, 
-  AlertCircle, 
-  Clock, 
-  ChevronDown, 
-  ChevronRight, 
-  BrainCircuit, 
+import {
+  Globe,
+  Terminal,
+  FileText,
+  BarChart,
+  Download,
+  CheckCircle2,
+  AlertCircle,
+  ChevronDown,
+  ChevronRight,
+  BrainCircuit,
   Sparkles,
   Zap,
-  Code
+  ListChecks,
+  RefreshCw,
+  FileCode2,
 } from 'lucide-react';
 import { AgentStep, AgentArtifact } from '@/lib/mcp/types';
 
@@ -25,43 +26,51 @@ interface AgentTimelineProps {
   isStreaming?: boolean;
 }
 
-export const AgentTimeline: React.FC<AgentTimelineProps> = ({ 
-  steps, 
-  artifacts = [], 
-  isStreaming = false 
+export const AgentTimeline: React.FC<AgentTimelineProps> = ({
+  steps,
+  artifacts = [],
+  isStreaming = false,
 }) => {
   const [expandedStepIds, setExpandedStepIds] = useState<Record<string, boolean>>({});
 
   const toggleStep = (id: string) => {
-    setExpandedStepIds(prev => ({ ...prev, [id]: !prev[id] }));
+    setExpandedStepIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
   const getToolIcon = (toolName?: string, type?: string) => {
-    if (type === 'thought') return <BrainCircuit className="w-4 h-4 text-purple-400" />;
-    if (type === 'answer') return <Sparkles className="w-4 h-4 text-emerald-400" />;
-    
+    if (type === 'plan') return <ListChecks className="w-3.5 h-3.5 text-[#8491FF]" />;
+    if (type === 'retry') return <RefreshCw className="w-3.5 h-3.5 text-amber-400" />;
+    if (type === 'thought') return <BrainCircuit className="w-3.5 h-3.5 text-[#A5B0FF]" />;
+    if (type === 'answer') return <Sparkles className="w-3.5 h-3.5 text-emerald-400" />;
+
     switch (toolName) {
       case 'web_search':
-        return <Globe className="w-4 h-4 text-blue-400" />;
+        return <Globe className="w-3.5 h-3.5 text-sky-400" />;
       case 'code_interpreter':
-        return <Terminal className="w-4 h-4 text-amber-400" />;
+        return <Terminal className="w-3.5 h-3.5 text-amber-400" />;
       case 'fetch_web_page':
-        return <FileText className="w-4 h-4 text-indigo-400" />;
+        return <FileText className="w-3.5 h-3.5 text-indigo-400" />;
       case 'data_visualizer':
-        return <BarChart className="w-4 h-4 text-pink-400" />;
+        return <BarChart className="w-3.5 h-3.5 text-pink-400" />;
       case 'file_generator':
-        return <Download className="w-4 h-4 text-emerald-400" />;
+        return <Download className="w-3.5 h-3.5 text-emerald-400" />;
+      case 'read_file':
+      case 'write_file':
+      case 'patch_file':
+      case 'delete_file':
+      case 'list_files':
+        return <FileCode2 className="w-3.5 h-3.5 text-[#8491FF]" />;
       default:
-        return <Zap className="w-4 h-4 text-cyan-400" />;
+        return <Zap className="w-3.5 h-3.5 text-[#A5B0FF]" />;
     }
   };
 
   if (!steps || steps.length === 0) {
     if (isStreaming) {
       return (
-        <div className="flex items-center gap-2.5 py-2 px-3.5 mb-3 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-300 text-xs font-mono animate-pulse">
-          <BrainCircuit className="w-4 h-4 animate-spin" />
-          <span>Agent is planning task execution with MCP tools...</span>
+        <div className="flex items-center gap-2.5 py-2.5 px-3.5 mb-3 rounded-xl bg-[#14161D] border border-white/[0.06] text-[#B6BCC8] text-xs">
+          <BrainCircuit className="w-4 h-4 text-[#8491FF] animate-pulse shrink-0" />
+          <span>Planning steps and preparing workspace tools…</span>
         </div>
       );
     }
@@ -69,90 +78,101 @@ export const AgentTimeline: React.FC<AgentTimelineProps> = ({
   }
 
   return (
-    <div className="space-y-2 mb-4 w-full">
-      {/* Header Badge */}
-      <div className="flex items-center justify-between px-1 text-[11px] font-semibold tracking-wider text-white/50 uppercase">
+    <div className="space-y-2 mb-3 w-full">
+      <div className="flex items-center justify-between px-1 text-[11px] font-medium text-[#8E95A5]">
         <div className="flex items-center gap-1.5">
-          <BrainCircuit className="w-3.5 h-3.5 text-purple-400" />
-          <span>Autonomous Agent Reasoning Chain</span>
+          <BrainCircuit className="w-3.5 h-3.5 text-[#8491FF]" />
+          <span>Agent Execution Trace</span>
         </div>
-        <span className="text-[10px] text-white/40">{steps.length} Steps</span>
+        <span className="font-mono text-[10.5px] tabular-nums">{steps.length} steps</span>
       </div>
 
-      {/* Steps List */}
-      <div className="space-y-1.5 border-l-2 border-purple-500/30 pl-3 ml-2">
+      <div className="space-y-1.5">
         {steps.map((step, idx) => {
-          const isExpanded = expandedStepIds[step.id] ?? false;
-          const hasDetails = step.content || step.toolArgs || step.toolResult;
+          const isPlan = step.type === 'plan' && step.planItems && step.planItems.length > 0;
+          const isExpanded = isPlan ? true : (expandedStepIds[step.id] ?? false);
+          const hasDetails = Boolean(step.content || step.toolArgs || step.toolResult || isPlan);
 
           return (
-            <div 
-              key={step.id || idx} 
-              className="rounded-xl border border-white/10 bg-black/40 backdrop-blur-md overflow-hidden transition-all duration-200 hover:border-white/20"
+            <div
+              key={step.id || idx}
+              className="rounded-xl bg-[#14161D] border border-white/[0.06] overflow-hidden transition-colors hover:border-white/[0.11]"
             >
-              {/* Step Header */}
-              <div 
-                onClick={() => hasDetails && toggleStep(step.id)}
-                className={`flex items-center justify-between p-2.5 cursor-pointer select-none text-xs ${hasDetails ? 'hover:bg-white/5' : ''}`}
+              <button
+                type="button"
+                onClick={() => hasDetails && !isPlan && toggleStep(step.id)}
+                className={`w-full flex items-center justify-between p-2.5 text-left text-xs ${
+                  hasDetails && !isPlan ? 'hover:bg-white/[0.03] cursor-pointer' : 'cursor-default'
+                }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <div className="p-1 rounded-lg bg-white/5 border border-white/10 flex-shrink-0">
+                  <div className="w-6 h-6 rounded-lg bg-[#1B1E28] flex items-center justify-center shrink-0">
                     {getToolIcon(step.toolName, step.type)}
                   </div>
-                  <span className="font-medium text-white/90 truncate">
-                    {step.title}
-                  </span>
+                  <span className="font-medium text-[#EAEAEA] truncate">{step.title}</span>
                 </div>
 
-                <div className="flex items-center gap-2 flex-shrink-0 ml-2">
+                <div className="flex items-center gap-2 shrink-0 ml-2">
                   {step.durationMs !== undefined && (
-                    <span className="text-[10px] text-white/40 font-mono">
+                    <span className="text-[10.5px] text-[#8E95A5] font-mono tabular-nums">
                       {step.durationMs}ms
                     </span>
                   )}
 
                   {step.status === 'running' && (
-                    <div className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+                    <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
                   )}
-                  {step.status === 'completed' && (
+                  {step.status === 'completed' && step.type !== 'retry' && (
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
                   )}
                   {step.status === 'failed' && (
                     <AlertCircle className="w-3.5 h-3.5 text-rose-400" />
                   )}
 
-                  {hasDetails && (
+                  {hasDetails && !isPlan && (
                     isExpanded ? (
-                      <ChevronDown className="w-3.5 h-3.5 text-white/40" />
+                      <ChevronDown className="w-3.5 h-3.5 text-[#8E95A5]" />
                     ) : (
-                      <ChevronRight className="w-3.5 h-3.5 text-white/40" />
+                      <ChevronRight className="w-3.5 h-3.5 text-[#8E95A5]" />
                     )
                   )}
                 </div>
-              </div>
+              </button>
 
-              {/* Step Expanded Content */}
               {isExpanded && (
-                <div className="px-3 pb-3 pt-1 border-t border-white/5 text-xs font-mono space-y-2 bg-black/60">
+                <div className="px-3 pb-3 pt-1.5 border-t border-white/[0.05] text-xs space-y-2 bg-[#0F1117]">
+                  {isPlan && (
+                    <ul className="space-y-1.5">
+                      {step.planItems!.map((item, pIdx) => (
+                        <li key={pIdx} className="flex items-start gap-2 text-[#B6BCC8]">
+                          <span className="font-mono text-[10.5px] text-[#8491FF] mt-0.5 tabular-nums">
+                            {String(pIdx + 1).padStart(2, '0')}
+                          </span>
+                          <span className="leading-snug">{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
                   {step.content && (
-                    <div className="text-white/80 leading-relaxed whitespace-pre-wrap font-sans text-xs bg-white/5 p-2 rounded-lg border border-white/5">
+                    <div className="text-[#B6BCC8] leading-relaxed whitespace-pre-wrap text-xs bg-[#14161D] p-2.5 rounded-lg">
                       {step.content}
                     </div>
                   )}
 
                   {step.toolArgs && Object.keys(step.toolArgs).length > 0 && (
                     <div>
-                      <div className="text-[10px] font-bold text-white/40 uppercase mb-1">Tool Input Arguments</div>
-                      <pre className="p-2 rounded bg-black/80 border border-white/10 overflow-x-auto text-amber-300 text-[11px]">
+                      <div className="text-[10.5px] font-medium text-[#8E95A5] mb-1">Input</div>
+                      <pre className="p-2 rounded-lg bg-[#0B0C10] border border-white/[0.05] overflow-x-auto text-amber-300/90 text-[11px]">
                         {JSON.stringify(step.toolArgs, null, 2)}
                       </pre>
                     </div>
                   )}
 
-                  {step.toolResult && (
+                  {step.toolResult !== undefined && (
                     <div>
-                      <div className="text-[10px] font-bold text-white/40 uppercase mb-1">Tool Observation Output</div>
-                      <pre className="p-2 rounded bg-black/80 border border-white/10 overflow-x-auto text-emerald-300 text-[11px] max-h-48 overflow-y-auto">
+                      <div className="text-[10.5px] font-medium text-[#8E95A5] mb-1">Output</div>
+                      <pre className="p-2 rounded-lg bg-[#0B0C10] border border-white/[0.05] overflow-x-auto text-emerald-300/90 text-[11px] max-h-48 overflow-y-auto">
                         {JSON.stringify(step.toolResult, null, 2)}
                       </pre>
                     </div>
@@ -164,36 +184,36 @@ export const AgentTimeline: React.FC<AgentTimelineProps> = ({
         })}
       </div>
 
-      {/* Artifacts Box if any files or charts were generated */}
       {artifacts.length > 0 && (
-        <div className="mt-3 p-2.5 rounded-xl border border-emerald-500/20 bg-emerald-500/5">
-          <div className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-            <Download className="w-3.5 h-3.5" />
-            <span>Generated Artifacts ({artifacts.length})</span>
+        <div className="mt-2.5 p-2.5 rounded-xl bg-[#14161D] border border-white/[0.06]">
+          <div className="text-[11px] font-medium text-[#EAEAEA] mb-2 flex items-center gap-1.5">
+            <Download className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Artifacts ({artifacts.length})</span>
           </div>
           <div className="space-y-1.5">
             {artifacts.map((art) => (
-              <div 
+              <div
                 key={art.id}
-                className="flex items-center justify-between p-2 rounded-lg bg-black/40 border border-emerald-500/20 text-xs"
+                className="flex items-center justify-between px-2.5 py-2 rounded-lg bg-[#1B1E28] text-xs"
               >
                 <div className="flex items-center gap-2 truncate">
-                  <FileText className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="text-white/90 font-medium truncate">{art.title}</span>
+                  <FileCode2 className="w-3.5 h-3.5 text-[#8491FF] shrink-0" />
+                  <span className="text-[#EAEAEA] font-medium truncate">{art.title}</span>
                 </div>
                 <button
+                  type="button"
                   onClick={() => {
                     const blob = new Blob([art.content], { type: 'text/plain;charset=utf-8' });
                     const url = URL.createObjectURL(blob);
                     const a = document.createElement('a');
                     a.href = url;
-                    a.download = art.title || 'artifact.txt';
+                    a.download = art.title.split('/').pop() || 'artifact.txt';
                     a.click();
                     URL.revokeObjectURL(url);
                   }}
-                  className="px-2.5 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[11px] font-medium transition-colors"
+                  className="px-2.5 py-1 rounded-md bg-white/[0.06] hover:bg-white/[0.12] text-[#EAEAEA] text-[11px] font-medium transition-colors"
                 >
-                  Download
+                  Save
                 </button>
               </div>
             ))}

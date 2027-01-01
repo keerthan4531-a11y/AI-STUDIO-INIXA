@@ -17,6 +17,7 @@ import VoiceAssistant from './features/media/VoiceAssistant';
 import { DeepResearchAgent } from './features/agents/DeepResearchAgent';
 import { NoteIXLayout } from './features/note-ix/NoteIXLayout';
 import { DualLLMChat } from './features/chat/DualLLMChat';
+import { CodingWorkspace } from './features/workspace/CodingWorkspace';
 
 export interface ChatSession {
   id: string;
@@ -192,7 +193,7 @@ export default function App() {
         {/* Main Content */}
         <main
           className={`relative flex-1 flex flex-col h-full hide-scrollbar ${
-            activeTab === 'note-ix' ? 'overflow-hidden' : 'overflow-y-auto'
+            activeTab === 'note-ix' || activeTab === 'workspace' ? 'overflow-hidden' : 'overflow-y-auto'
           }`}
         >
           {!user ? (
@@ -321,6 +322,12 @@ export default function App() {
                 )}
                 {activeTab === 'arena' && (
                   <DualLLMChat
+                    currentModel={currentModel}
+                    setShowModelSelector={setShowModelSelector}
+                  />
+                )}
+                {activeTab === 'workspace' && (
+                  <CodingWorkspace
                     currentModel={currentModel}
                     setShowModelSelector={setShowModelSelector}
                   />

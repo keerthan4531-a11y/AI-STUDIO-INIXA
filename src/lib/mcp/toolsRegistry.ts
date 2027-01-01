@@ -318,14 +318,16 @@ export const MCP_TOOLS_REGISTRY: Record<string, MCPToolDefinition> = {
           return { success: false, error: 'filename and content are required' };
         }
 
+        const safeFilename = String(filename);
+        const safeContent = typeof content === 'string' ? content : JSON.stringify(content, null, 2);
         const artifactId = `art-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
         return {
           success: true,
           data: {
             artifactId,
-            filename,
-            sizeBytes: Buffer.byteLength(content, 'utf-8'),
-            content,
+            filename: safeFilename,
+            sizeBytes: Buffer.byteLength(safeContent, 'utf-8'),
+            content: safeContent,
           },
         };
       } catch (err: any) {

@@ -19,6 +19,7 @@ import {
   Layers,
   History,
   Command,
+  Terminal,
 } from 'lucide-react';
 import { cn } from '../common/GlassCard';
 import { InixaLogo } from '../common/Logos';
@@ -38,7 +39,8 @@ export type TabType =
   | 'voice'
   | 'deep-research'
   | 'note-ix'
-  | 'arena';
+  | 'arena'
+  | 'workspace';
 
 interface SidebarProps {
   user: UserData;
@@ -71,6 +73,7 @@ const navGroups: NavGroup[] = [
   {
     label: 'Tools',
     items: [
+      { id: 'workspace', icon: Terminal, label: 'Coding Workspace' },
       { id: 'note-ix', icon: BookMarked, label: 'Library' },
       { id: 'pdf', icon: FileText, label: 'Documents' },
       { id: 'image', icon: ImageIcon, label: 'Image Studio' },
@@ -283,6 +286,16 @@ export function DesktopSidebar({
         <div className="w-7 h-px bg-white/[0.08] my-1.5" />
 
         {/* Section 2: Tools */}
+        <DockIconButton
+          label="Coding Workspace"
+          icon={Terminal}
+          isActive={activeTab === 'workspace'}
+          onClick={() => {
+            onTabChange('workspace');
+            setOpenMenu(null);
+            vibrate(15);
+          }}
+        />
         <DockIconButton
           label="Library"
           icon={BookMarked}

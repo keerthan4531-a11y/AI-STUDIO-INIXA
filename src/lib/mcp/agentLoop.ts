@@ -1,98 +1,169 @@
 import { MCP_TOOLS_REGISTRY, getToolsPromptDescription } from './toolsRegistry';
 import { AgentStep, AgentArtifact, AgentExecutionState } from './types';
+import { normalizeVirtualPath, applyPatchToFile, type VirtualFileMap } from '../workspace/vfs';
 
 export interface RunAgentOptions {
   prompt: string;
   model?: string;
   enabledTools?: string[];
   chatHistory?: Array<{ role: string; content: string }>;
-  onEvent?: (event: { type: string; payload: any }) => void;
+  workspaceFiles?: VirtualFileMap;
+  mode?: 'general' | 'workspace';
+  signal?: AbortSignal;
+  onEvent?: (event: { type: string; payload: unknown }) => void;
   baseUrl?: string;
 }
 
-const AGENT_SYSTEM_PROMPT = `You are INIXA AUTONOMOUS AGENT, a state-of-the-art AI agent operating via the Model Context Protocol (MCP).
-You are not a simple chatbot; you are an autonomous problem solver capable of reasoning, planning, gathering live data, running code, and executing tasks end-to-end.
+const WORKSPACE_TOOLS_DESCRIPTION = `
+Virtual Workspace File Tools (modifies the user's live in-browser Sandpack / Python project):
+- read_file: { "path": "/App.tsx" } -> Read full contents of a file in the project.
+- write_file: { "path": "/components/Button.tsx", "content": "..." } -> Create or overwrite a file in the project. Updates live preview immediately.
+- patch_file: { "path": "/App.tsx", "search": "old exact text", "replace": "new text" } -> Surgical find-and-replace edit in an existing file.
+- delete_file: { "path": "/unused.tsx" } -> Delete a file from the workspace.
+- list_files: {} -> List all file paths currently in the workspace.`;
 
-You have access to the following MCP Tools:
+const AGENT_SYSTEM_PROMPT = `You are INIXA AUTONOMOUS AGENT, a senior engineering and research agent operating via the Model Context Protocol (MCP).
+You solve tasks with a disciplined Plan -> Act -> Verify -> Self-Heal loop.
+
+Available MCP Tools:
 {{TOOLS_DESCRIPTION}}
+{{WORKSPACE_TOOLS}}
 
 RESPONSE PROTOCOL:
-For every step, analyze the task and decide if you need external information, calculation, scraping, or file generation.
-You MUST ALWAYS respond with a SINGLE valid JSON object wrapped in \`\`\`json ... \`\`\` code block, matching one of these two schemas:
+Respond with a SINGLE valid JSON object wrapped in \`\`\`json ... \`\`\` matching one of these schemas:
 
-Case 1: When you need to take an action / use a tool:
+1. Optional Plan (great for the very first step on multi-step tasks):
+Include a "plan": ["step 1", "step 2", "step 3"] array alongside your first action or final_answer.
+
+2. Tool Call:
 \`\`\`json
 {
-  "thought": "Clear explanation of what you are thinking and why you need this tool.",
+  "plan": ["optional concise step list on first turn"],
+  "thought": "Brief reason for this action.",
   "action": "tool_name",
-  "action_input": {
-    "param1": "value1"
-  }
+  "action_input": { "param": "value" }
 }
 \`\`\`
 
-Case 2: When you have all required information and are ready to deliver the complete, final solution:
+3. Final Answer (when complete):
 \`\`\`json
 {
-  "thought": "Summary of how all steps were accomplished.",
-  "final_answer": "Comprehensive, beautifully formatted markdown response. Use bolding, tables, code blocks, bullet points, and source citations."
+  "thought": "Brief verification summary.",
+  "final_answer": "Clear markdown summary of what was done and verified."
 }
 \`\`\`
 
 RULES:
-1. Never pretend to know live current events or recent facts without using \`web_search\`.
-2. If the user asks for calculations, data analysis, or complex math, use \`code_interpreter\` for 100% precision.
-3. If the user asks to analyze a specific URL or article, use \`fetch_web_page\`.
-4. If the user asks for charts, use \`data_visualizer\`.
-5. If the user asks for a report, code file, or document, you can use \`file_generator\`.
-6. Always answer in the language the user speaks (e.g. Tamil, English, Tanglish).
-7. Provide rich, insightful, deep answers, not short summaries.`;
+1. Never pretend to know live current events without using \`web_search\`.
+2. In workspace mode, inspect or patch the real virtual files using \`write_file\` / \`patch_file\` / \`read_file\` — do NOT just dump unapplied code in chat.
+3. Keep React files compatible with Sandpack React + TypeScript (inline styles or standard CSS — avoid importing packages that aren't installed unless standard React / lucide-react).
+4. If a tool returns an error, self-heal by analyzing the error and retrying cleanly with corrected input.
+5. Always reply in the user's language (English, Tamil, or Tanglish).`;
+
+function extractJsonAction(raw: string): { ok: true; payload: Record<string, unknown> } | { ok: false; error: string } {
+  const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+  const candidate = fenced ? fenced[1].trim() : raw.trim();
+
+  try {
+    const parsed = JSON.parse(candidate);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return { ok: true, payload: parsed as Record<string, unknown> };
+    }
+    return { ok: false, error: 'JSON response must be an object.' };
+  } catch (err) {
+    // Attempt extracting outermost brace block
+    const start = raw.indexOf('{');
+    const end = raw.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      try {
+        const sliced = JSON.parse(raw.slice(start, end + 1));
+        if (sliced && typeof sliced === 'object' && !Array.isArray(sliced)) {
+          return { ok: true, payload: sliced as Record<string, unknown> };
+        }
+      } catch {
+        // Fall through
+      }
+    }
+    return { ok: false, error: err instanceof Error ? err.message : 'Invalid JSON output.' };
+  }
+}
 
 export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentExecutionState> {
   const {
     prompt,
-    model = 'gpt-5-6',
+    model = 'gpt-6-astra',
     enabledTools = Object.keys(MCP_TOOLS_REGISTRY),
     chatHistory = [],
+    workspaceFiles,
+    mode = workspaceFiles ? 'workspace' : 'general',
+    signal,
     onEvent,
-    baseUrl = 'http://localhost:3000',
+    baseUrl = 'http://127.0.0.1:3000',
   } = options;
 
   const startTime = Date.now();
   const taskId = `task-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const steps: AgentStep[] = [];
   const artifacts: AgentArtifact[] = [];
-
-  const emit = (type: string, payload: any) => {
-    if (onEvent) {
-      onEvent({ type, payload });
+  const vfs: VirtualFileMap = {};
+  if (workspaceFiles) {
+    for (const [k, v] of Object.entries(workspaceFiles)) {
+      const normalized = normalizeVirtualPath(k);
+      if (normalized && typeof v === 'string') {
+        vfs[normalized] = v;
+      }
     }
+  }
+
+  let retriesUsed = 0;
+  const maxFormatRetries = 2;
+  let formatRetryCount = 0;
+  let planEmitted = false;
+
+  const emit = (type: string, payload: unknown) => {
+    onEvent?.({ type, payload });
   };
 
-  emit('agent_start', { taskId, model, prompt });
+  emit('agent_start', { taskId, model, prompt, mode });
 
   const toolsPrompt = getToolsPromptDescription(enabledTools);
-  const systemMessage = AGENT_SYSTEM_PROMPT.replace('{{TOOLS_DESCRIPTION}}', toolsPrompt);
+  const systemMessage = AGENT_SYSTEM_PROMPT
+    .replace('{{TOOLS_DESCRIPTION}}', toolsPrompt)
+    .replace('{{WORKSPACE_TOOLS}}', mode === 'workspace' ? WORKSPACE_TOOLS_DESCRIPTION : '');
+
+  const workspaceSummary =
+    mode === 'workspace'
+      ? `\n\n[ACTIVE WORKSPACE FILES]\n${Object.entries(vfs)
+          .slice(0, 16)
+          .map(([path, content]) => `--- ${path} (${content.length} chars) ---\n${content.slice(0, 1200)}`)
+          .join('\n\n')}`
+      : '';
 
   const conversation: Array<{ role: string; content: string }> = [
     { role: 'system', content: systemMessage },
-    ...chatHistory.slice(-4), // keep recent context
-    { 
-      role: 'user', 
-      content: `${prompt}\n\n[INIXA AGENT MODE ACTIVATED]\nAvailable MCP Tools: [${enabledTools.join(', ')}]\nThink step-by-step and respond using the JSON action protocol.` 
+    ...chatHistory.slice(-6),
+    {
+      role: 'user',
+      content: `${prompt}${workspaceSummary}\n\n[INIXA AGENT MODE: ${mode.toUpperCase()}]\nRespond using the single JSON object protocol.`,
     },
   ];
 
   let iterations = 0;
-  const maxIterations = 5;
+  const maxIterations = mode === 'workspace' ? 8 : 6;
   let finalAnswer = '';
+  let wasAborted = false;
 
   while (iterations < maxIterations) {
+    if (signal?.aborted) {
+      wasAborted = true;
+      break;
+    }
+
     iterations++;
     const stepId = `step-${iterations}-${Date.now()}`;
     const stepStartTime = Date.now();
 
-    emit('agent_status', { message: `Step ${iterations}: Thinking and planning...` });
+    emit('agent_status', { message: `Step ${iterations}: Planning & acting…` });
 
     // 1. Call LLM Completions
     let llmResponseText = '';
@@ -101,51 +172,75 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
       const res = await fetch(apiUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal,
         body: JSON.stringify({
           model,
           messages: conversation,
           stream: false,
-          temperature: 0.2, // Low temperature for deterministic tool calling
+          temperature: 0.2,
         }),
       });
 
       if (!res.ok) {
         const errText = await res.text();
-        throw new Error(`LLM call failed (HTTP ${res.status}): ${errText.slice(0, 150)}`);
+        throw new Error(`Model request failed (HTTP ${res.status}): ${errText.slice(0, 160)}`);
       }
 
       const data = await res.json();
       llmResponseText = data.reply || data.choices?.[0]?.message?.content || '';
-    } catch (err: any) {
+    } catch (err: unknown) {
+      if (signal?.aborted) {
+        wasAborted = true;
+        break;
+      }
+      const message = err instanceof Error ? err.message : String(err);
       const errorStep: AgentStep = {
         id: stepId,
         type: 'error',
         title: 'Model Connection Error',
-        content: err.message || String(err),
+        content: message,
         status: 'failed',
         timestamp: Date.now(),
         durationMs: Date.now() - stepStartTime,
       };
       steps.push(errorStep);
       emit('step_error', errorStep);
-      finalAnswer = `⚠️ Agent execution encountered an error: ${err.message}`;
+      finalAnswer = `Agent hit a model connection error: ${message}`;
       break;
     }
 
     if (!llmResponseText.trim()) {
-      finalAnswer = 'Agent received an empty response from model.';
+      finalAnswer = 'Agent received an empty response from the model.';
       break;
     }
 
-    // 2. Parse JSON action from response
-    let actionPayload: any = null;
-    const jsonMatch = llmResponseText.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
-    const candidateJson = jsonMatch ? jsonMatch[1].trim() : llmResponseText.trim();
+    // 2. Parse JSON action with self-heal retry
+    const parsed = extractJsonAction(llmResponseText);
+    if (!parsed.ok) {
+      if (mode === 'workspace' && formatRetryCount < maxFormatRetries) {
+        formatRetryCount++;
+        retriesUsed++;
+        const retryStep: AgentStep = {
+          id: `${stepId}-retry`,
+          type: 'retry',
+          title: `Self-healing malformed output (retry ${formatRetryCount}/${maxFormatRetries})`,
+          content: parsed.error,
+          retryAttempt: formatRetryCount,
+          status: 'completed',
+          timestamp: Date.now(),
+          durationMs: Date.now() - stepStartTime,
+        };
+        steps.push(retryStep);
+        emit('agent_retry', retryStep);
 
-    try {
-      actionPayload = JSON.parse(candidateJson);
-    } catch {
-      // If LLM returned raw text directly without JSON block, treat as final answer
+        conversation.push({ role: 'assistant', content: llmResponseText.slice(0, 1200) });
+        conversation.push({
+          role: 'user',
+          content: `[FORMAT ERROR] ${parsed.error}. Respond strictly with ONE valid JSON object wrapped in \`\`\`json ... \`\`\`.`,
+        });
+        continue;
+      }
+
       finalAnswer = llmResponseText.trim();
       const answerStep: AgentStep = {
         id: stepId,
@@ -161,12 +256,35 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
       break;
     }
 
-    // 3. Handle Thought
-    if (actionPayload.thought) {
+    const actionPayload = parsed.payload;
+
+    // 3. Emit optional Plan checklist once
+    if (!planEmitted && Array.isArray(actionPayload.plan) && actionPayload.plan.length > 0) {
+      const cleanPlan = actionPayload.plan
+        .filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
+        .slice(0, 8);
+      if (cleanPlan.length > 0) {
+        planEmitted = true;
+        const planStep: AgentStep = {
+          id: `${stepId}-plan`,
+          type: 'plan',
+          title: 'Execution Plan',
+          planItems: cleanPlan,
+          status: 'completed',
+          timestamp: Date.now(),
+          durationMs: Date.now() - stepStartTime,
+        };
+        steps.push(planStep);
+        emit('agent_plan', planStep);
+      }
+    }
+
+    // 4. Emit Thought
+    if (typeof actionPayload.thought === 'string' && actionPayload.thought.trim()) {
       const thoughtStep: AgentStep = {
         id: `${stepId}-thought`,
         type: 'thought',
-        title: 'Agent Reasoning',
+        title: 'Reasoning',
         content: actionPayload.thought,
         status: 'completed',
         timestamp: Date.now(),
@@ -176,13 +294,18 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
       emit('agent_thought', thoughtStep);
     }
 
-    // 4. Case A: Final Answer reached
+    // 5. Final Answer reached
     if (actionPayload.final_answer || actionPayload.action === 'final_answer') {
-      finalAnswer = actionPayload.final_answer || (typeof actionPayload.action_input === 'string' ? actionPayload.action_input : JSON.stringify(actionPayload.action_input || ''));
+      finalAnswer =
+        typeof actionPayload.final_answer === 'string'
+          ? actionPayload.final_answer
+          : typeof actionPayload.action_input === 'string'
+            ? actionPayload.action_input
+            : JSON.stringify(actionPayload.action_input || '');
       const answerStep: AgentStep = {
         id: `${stepId}-answer`,
         type: 'answer',
-        title: 'Solution Completed',
+        title: 'Completed',
         content: finalAnswer,
         status: 'completed',
         timestamp: Date.now(),
@@ -193,33 +316,96 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
       break;
     }
 
-    // 5. Case B: Tool Call requested
-    if (actionPayload.action) {
-      const toolName = actionPayload.action;
-      const toolArgs = actionPayload.action_input || {};
+    // 6. Execute Tool Call (built-in workspace tools OR MCP tools)
+    if (typeof actionPayload.action === 'string' && actionPayload.action.trim()) {
+      const toolName = actionPayload.action.trim();
+      const toolArgs =
+        actionPayload.action_input && typeof actionPayload.action_input === 'object'
+          ? (actionPayload.action_input as Record<string, unknown>)
+          : {};
       const toolDef = MCP_TOOLS_REGISTRY[toolName];
 
       const callStep: AgentStep = {
         id: `${stepId}-tool`,
         type: 'tool_call',
-        title: toolDef ? `Executing ${toolDef.label}` : `Executing ${toolName}`,
+        title: toolDef ? toolDef.label : toolName.replace(/_/g, ' '),
         toolName,
-        toolArgs,
+        toolArgs:
+          toolName === 'write_file'
+            ? { path: toolArgs.path, bytes: String(toolArgs.content || '').length }
+            : toolArgs,
         status: 'running',
         timestamp: Date.now(),
       };
       steps.push(callStep);
       emit('tool_call_start', callStep);
 
-      let toolResult: any;
-      if (!toolDef) {
-        toolResult = { success: false, error: `Tool "${toolName}" is not registered in MCP registry.` };
+      let toolResult: { success: boolean; data?: unknown; error?: string };
+
+      if (mode === 'workspace' && toolName === 'list_files') {
+        toolResult = { success: true, data: { files: Object.keys(vfs).sort() } };
+      } else if (mode === 'workspace' && toolName === 'read_file') {
+        const path = normalizeVirtualPath(String(toolArgs.path || ''));
+        if (!path || !(path in vfs)) {
+          toolResult = { success: false, error: `File not found: ${String(toolArgs.path || '')}` };
+        } else {
+          toolResult = { success: true, data: { path, content: vfs[path] } };
+        }
+      } else if (mode === 'workspace' && toolName === 'write_file') {
+        const path = normalizeVirtualPath(String(toolArgs.path || ''));
+        const content = typeof toolArgs.content === 'string' ? toolArgs.content : '';
+        if (!path) {
+          toolResult = { success: false, error: 'Invalid file path.' };
+        } else {
+          vfs[path] = content;
+          emit('file_updated', { path, content });
+          artifacts.push({
+            id: `file-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+            title: path,
+            type: 'file',
+            content,
+            meta: { size: content.length },
+          });
+          emit('artifact_created', artifacts[artifacts.length - 1]);
+          toolResult = { success: true, data: { path, bytes: content.length } };
+        }
+      } else if (mode === 'workspace' && toolName === 'patch_file') {
+        const path = normalizeVirtualPath(String(toolArgs.path || ''));
+        const search = typeof toolArgs.search === 'string' ? toolArgs.search : '';
+        const replace = typeof toolArgs.replace === 'string' ? toolArgs.replace : '';
+        if (!path || !(path in vfs)) {
+          toolResult = { success: false, error: `File not found: ${String(toolArgs.path || '')}` };
+        } else {
+          const patched = applyPatchToFile(vfs[path], search, replace);
+          if (!patched.ok) {
+            toolResult = { success: false, error: patched.error };
+          } else {
+            vfs[path] = patched.content;
+            emit('file_updated', { path, content: patched.content });
+            toolResult = { success: true, data: { path, patched: true } };
+          }
+        }
+      } else if (mode === 'workspace' && toolName === 'delete_file') {
+        const path = normalizeVirtualPath(String(toolArgs.path || ''));
+        if (!path || !(path in vfs)) {
+          toolResult = { success: false, error: `File not found: ${String(toolArgs.path || '')}` };
+        } else {
+          delete vfs[path];
+          emit('file_deleted', { path });
+          toolResult = { success: true, data: { path, deleted: true } };
+        }
+      } else if (!toolDef) {
+        toolResult = { success: false, error: `Tool "${toolName}" is not registered.` };
       } else {
         try {
           toolResult = await toolDef.execute(toolArgs);
-        } catch (e: any) {
-          toolResult = { success: false, error: e.message || String(e) };
+        } catch (e: unknown) {
+          toolResult = { success: false, error: e instanceof Error ? e.message : String(e) };
         }
+      }
+
+      if (!toolResult.success) {
+        retriesUsed++;
       }
 
       callStep.status = toolResult.success ? 'completed' : 'failed';
@@ -227,28 +413,30 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
       callStep.durationMs = Date.now() - callStep.timestamp;
       emit('tool_call_result', callStep);
 
-      // Check if tool produced an artifact (e.g. file, chart)
-      if (toolName === 'file_generator' && toolResult.success && toolResult.data) {
+      if (toolName === 'file_generator' && toolResult.success && toolResult.data && typeof toolResult.data === 'object') {
+        const fd = toolResult.data as { artifactId?: string; filename?: string; content?: string; sizeBytes?: number };
         artifacts.push({
-          id: toolResult.data.artifactId,
-          title: toolResult.data.filename,
+          id: fd.artifactId || `file-${Date.now()}`,
+          title: fd.filename || 'artifact.txt',
           type: 'file',
-          content: toolResult.data.content,
-          meta: { size: toolResult.data.sizeBytes },
+          content: fd.content || '',
+          meta: { size: fd.sizeBytes || 0 },
         });
         emit('artifact_created', artifacts[artifacts.length - 1]);
-      } else if (toolName === 'data_visualizer' && toolResult.success && toolResult.data?.chartConfig) {
-        artifacts.push({
-          id: `chart-${Date.now()}`,
-          title: toolResult.data.chartConfig.title,
-          type: 'chart',
-          content: JSON.stringify(toolResult.data.chartConfig),
-          meta: toolResult.data.chartConfig,
-        });
-        emit('artifact_created', artifacts[artifacts.length - 1]);
+      } else if (toolName === 'data_visualizer' && toolResult.success && toolResult.data && typeof toolResult.data === 'object') {
+        const dd = toolResult.data as { chartConfig?: { title?: string } };
+        if (dd.chartConfig) {
+          artifacts.push({
+            id: `chart-${Date.now()}`,
+            title: dd.chartConfig.title || 'Chart',
+            type: 'chart',
+            content: JSON.stringify(dd.chartConfig),
+            meta: dd.chartConfig,
+          });
+          emit('artifact_created', artifacts[artifacts.length - 1]);
+        }
       }
 
-      // Add observation back to conversation loop
       conversation.push({
         role: 'assistant',
         content: JSON.stringify({
@@ -258,25 +446,31 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
         }),
       });
 
+      const recoveryHint = toolResult.success
+        ? 'Continue with the next step or output final_answer JSON.'
+        : 'The tool returned an error. Analyze the error, self-heal with corrected arguments or read_file first, and try again.';
+
       conversation.push({
         role: 'user',
-        content: `[TOOL OBSERVATION: ${toolName}]\n${JSON.stringify(toolResult, null, 2)}\n\nNow continue to the next step or output the final_answer JSON.`,
+        content: `[TOOL OBSERVATION: ${toolName}]\n${JSON.stringify(toolResult, null, 2)}\n\n${recoveryHint}`,
       });
 
       continue;
     }
 
-    // Default break if format was ambiguous
     finalAnswer = llmResponseText;
     break;
   }
 
   const executionState: AgentExecutionState = {
     taskId,
-    status: finalAnswer ? 'completed' : 'failed',
+    status: wasAborted ? 'aborted' : finalAnswer ? 'completed' : 'failed',
     steps,
     artifacts,
-    finalAnswer: finalAnswer || 'Task completed without text output.',
+    finalAnswer: wasAborted
+      ? 'Run stopped by user.'
+      : finalAnswer || 'Completed steps — review the updated workspace files.',
+    retriesUsed,
     durationMs: Date.now() - startTime,
   };
 
