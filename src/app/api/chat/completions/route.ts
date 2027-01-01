@@ -2047,58 +2047,6 @@ export async function POST(req: Request) {
       }
     }
 
-    // ── Route: G4F / Qwen / OverChat (Local forward to /api/chat/g4f) ──
-    if (selectedModel.startsWith('g4f/') || selectedModel.startsWith('overchat/') || selectedModel.startsWith('qwen_worker/')) {
-       console.log(`[Route] Forwarding to /api/chat/g4f for model: ${selectedModel}`);
-       
-       const protocol = req.headers.get('x-forwarded-proto') || 'http';
-       const host = req.headers.get('host') || '127.0.0.1:3000';
-       const g4fUrl = `${protocol}://${host}/api/chat/g4f`;
-
-       try {
-         const g4fRes = await fetch(g4fUrl, {
-           method: 'POST',
-           headers: {
-              'Content-Type': 'application/json',
-              'x-forwarded-for': ip,
-              'x-real-ip': ip,
-              'authorization': 'Bearer g4f_internal_forward',
-              'origin': `http://${host}`,
-              'referer': `http://${host}/`
-           },
-           body: JSON.stringify({ ...body, model: selectedModel })
-         });
-
-         if (stream === true && g4fRes.ok) {
-           const upstreamContentType = g4fRes.headers.get('content-type') || 'text/event-stream';
-           return new Response(g4fRes.body, {
-             status: g4fRes.status,
-             headers: {
-               'Content-Type': upstreamContentType,
-               'Cache-Control': 'no-cache',
-               'Connection': 'keep-alive',
-               'X-RateLimit-Limit': String(maxRequests),
-               'X-RateLimit-Remaining': String(remaining),
-               'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)),
-             },
-           });
-         }
-
-         const g4fData = await g4fRes.json();
-         return NextResponse.json(g4fData, {
-             status: g4fRes.status,
-             headers: {
-               'X-RateLimit-Limit': String(maxRequests),
-               'X-RateLimit-Remaining': String(remaining),
-               'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)),
-             }
-         });
-       } catch (error: any) {
-         console.error('[G4F Forward] Error:', error);
-         return NextResponse.json({ error: 'Failed to forward to G4F route' }, { status: 500 });
-       }
-    }
-
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'X-Forwarded-For': ip,
