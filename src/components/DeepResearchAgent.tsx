@@ -1,7 +1,23 @@
 "use client";
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Globe, Search, BookOpen, Loader2, Sparkles, FileText, CheckCircle2, RefreshCw, ChevronDown, ExternalLink, Download, Copy, Check } from 'lucide-react';
+import {
+  Globe,
+  Search,
+  BookOpen,
+  Loader2,
+  FileText,
+  CheckCircle2,
+  RefreshCw,
+  ChevronDown,
+  Download,
+  Copy,
+  Check,
+  ArrowRight,
+  AlertCircle,
+  X,
+  PenLine,
+} from 'lucide-react';
 import { aiChat, aiWebSearch, aiWebScrape, type AIModel } from '../api/aiEngine';
 import { MessageContent } from './MessageContent';
 
@@ -25,11 +41,35 @@ interface DeepResearchProps {
 }
 
 function getDomain(url: string): string {
-  try { return new URL(url).hostname.replace('www.', ''); } catch { return url; }
+  try {
+    return new URL(url).hostname.replace('www.', '');
+  } catch {
+    return url;
+  }
 }
+
 function getFavicon(url: string): string {
-  try { return `https://www.google.com/s2/favicons?domain=${new URL(url).hostname}&sz=32`; } catch { return ''; }
+  try {
+    return `https://www.google.com/s2/favicons?domain=${new URL(url).hostname}&sz=32`;
+  } catch {
+    return '';
+  }
 }
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+const STARTER_TOPICS = [
+  'Impact of solid-state batteries on EV range and cost by 2030',
+  'How local-first web architectures compare to cloud-only apps',
+  'Latest breakthroughs in open-weight multimodal AI models',
+];
 
 export function DeepResearchAgent({ currentModel, setShowModelSelector }: DeepResearchProps) {
   const [topic, setTopic] = useState('');
@@ -39,7 +79,8 @@ export function DeepResearchAgent({ currentModel, setShowModelSelector }: DeepRe
   const [report, setReport] = useState('');
   const [sources, setSources] = useState<ResearchSource[]>([]);
   const [copied, setCopied] = useState(false);
-  
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+
   const [editPrompt, setEditPrompt] = useState('');
   const [isEditing, setIsEditing] = useState(false);
   const [showEditBox, setShowEditBox] = useState(false);
@@ -47,56 +88,41 @@ export function DeepResearchAgent({ currentModel, setShowModelSelector }: DeepRe
   const logsEndRef = useRef<HTMLDivElement>(null);
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(report);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    navigator.clipboard.writeText(report).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    }).catch(() => {});
   };
 
   const handleDownload = (format: 'md' | 'txt' | 'html') => {
     let content = report;
-    let mimeType = 'text/plain';
+    let mimeType = 'text/plain;charset=utf-8';
 
     if (format === 'html') {
-      mimeType = 'text/html';
-      // Simple Markdown to HTML conversion for export
+      mimeType = 'text/html;charset=utf-8';
+      const safeTitle = escapeHtml(topic || 'Research Report');
+      const safeJsonReport = JSON.stringify(report).replace(/</g, '\\u003c');
       content = `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>${topic} - Deep Research</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.5.1/github-markdown-light.min.css">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
+<title>${safeTitle} - Deep Research</title>
 <style>
-  body {
-    box-sizing: border-box;
-    min-width: 200px;
-    max-width: 980px;
-    margin: 0 auto;
-    padding: 45px;
-  }
-  @media (max-width: 767px) {
-    body { padding: 15px; }
-  }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; line-height: 1.68; max-width: 820px; margin: 0 auto; padding: 48px 24px; color: #18181b; background: #fff; }
+  pre { background: #f4f4f5; padding: 14px; border-radius: 8px; overflow-x: auto; }
+  h1, h2, h3 { letter-spacing: -0.02em; }
+  a { color: #4f46e5; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
 </head>
-<body class="markdown-body">
+<body>
   <div id="content">Loading report...</div>
   <script>
-    // Configure marked to use highlight.js
-    marked.setOptions({
-      highlight: function(code, lang) {
-        const language = hljs.getLanguage(lang) ? lang : 'plaintext';
-        return hljs.highlight(code, { language }).value;
-      },
-      langPrefix: 'hljs language-'
-    });
-    
-    // Safely parse the markdown string
-    const rawMarkdown = decodeURIComponent("${encodeURIComponent(report)}");
-    document.getElementById('content').innerHTML = marked.parse(rawMarkdown);
+    const rawMarkdown = ${safeJsonReport};
+    const rendered = marked.parse(rawMarkdown);
+    document.getElementById('content').innerHTML = window.DOMPurify ? DOMPurify.sanitize(rendered) : rendered;
   </script>
 </body>
 </html>`;
@@ -106,7 +132,7 @@ export function DeepResearchAgent({ currentModel, setShowModelSelector }: DeepRe
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `DeepResearch_Report_${topic.replace(/\s+/g, '_').substring(0, 30)}.${format}`;
+    a.download = `DeepResearch_${(topic || 'report').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 32)}.${format}`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -114,127 +140,131 @@ export function DeepResearchAgent({ currentModel, setShowModelSelector }: DeepRe
   };
 
   const addLog = (msg: string, type: ResearchLog['type'] = 'info') => {
-    setLogs(prev => [...prev, { time: new Date().toLocaleTimeString(), msg, type }]);
+    setLogs((prev) => [...prev, { time: new Date().toLocaleTimeString(), msg, type }]);
   };
 
   const addSource = (title: string, url: string, sourceStatus: ResearchSource['status'] = 'found') => {
-    setSources(prev => {
-      if (prev.find(s => s.url === url)) {
-        return prev.map(s => s.url === url ? { ...s, status: sourceStatus } : s);
+    setSources((prev) => {
+      if (prev.find((s) => s.url === url)) {
+        return prev.map((s) => (s.url === url ? { ...s, status: sourceStatus } : s));
       }
       return [...prev, { title, url, domain: getDomain(url), favicon: getFavicon(url), status: sourceStatus }];
     });
   };
+
   const updateSourceStatus = (url: string, newStatus: ResearchSource['status']) => {
-    setSources(prev => prev.map(s => s.url === url ? { ...s, status: newStatus } : s));
+    setSources((prev) => prev.map((s) => (s.url === url ? { ...s, status: newStatus } : s)));
   };
 
   useEffect(() => {
-    if (logsEndRef.current) {
-      logsEndRef.current.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [logs]);
+    logsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [logs.length]);
 
-  const startResearch = async () => {
-    if (!topic.trim() || status !== 'idle') return;
-    
+  const startResearch = async (overrideTopic?: string) => {
+    const activeTopic = (overrideTopic ?? topic).trim();
+    if (!activeTopic || (status !== 'idle' && status !== 'done')) return;
+
+    if (overrideTopic) setTopic(overrideTopic);
+    setErrorBanner(null);
     setStatus('planning');
     setProgress(5);
     setLogs([]);
     setReport('');
     setSources([]);
-    
-    addLog(`Initiating Deep Research on: "${topic}"`, 'info');
-    
+
+    addLog(`Starting research on: "${activeTopic}"`, 'info');
+
     try {
-      // Step 1: Generate Queries
-      addLog('Generating optimal search queries...', 'info');
-      const queryPrompt = `Generate 3 distinct search queries to thoroughly research the following topic: "${topic}". Return ONLY the queries separated by newlines. No quotes, no numbers.`;
-      const queriesRes = await aiChat([{ role: 'user', content: queryPrompt }]);
-      const queries = queriesRes.split('\n').map(q => q.trim().replace(/^[-*0-9.]+\s*/, '')).filter(q => q.length > 5).slice(0, 3);
-      
+      addLog('Generating targeted search queries...', 'info');
+      const queryPrompt = `Generate 3 distinct search queries to thoroughly research the following topic: "${activeTopic}". Return ONLY the queries separated by newlines. No quotes, no numbers.`;
+      const queriesRes = await aiChat([{ role: 'user', content: queryPrompt }], undefined, currentModel);
+      const queries = queriesRes
+        .split('\n')
+        .map((q) => q.trim().replace(/^[-*0-9.]+\s*/, ''))
+        .filter((q) => q.length > 5)
+        .slice(0, 3);
+
       addLog(`Generated ${queries.length} queries.`, 'success');
       setProgress(15);
 
-      // Step 2: Search Web
       setStatus('searching');
       const allLinks = new Map<string, { title: string; url: string }>();
-      
+
       for (const query of queries) {
         addLog(`Searching: ${query}`, 'info');
         const results = await aiWebSearch(query);
         results.forEach((r: any) => {
           if (!allLinks.has(r.link)) {
-             allLinks.set(r.link, { title: r.title, url: r.link });
-             addSource(r.title, r.link, 'found');
+            allLinks.set(r.link, { title: r.title, url: r.link });
+            addSource(r.title, r.link, 'found');
           }
         });
-        setProgress(prev => prev + 5);
+        setProgress((prev) => Math.min(prev + 8, 45));
       }
-      
+
       const targetLinks = Array.from(allLinks.values()).slice(0, 10);
-      addLog(`Found ${targetLinks.length} unique sources to analyze.`, 'success');
-      
-      // Step 3: Scrape Content
+      addLog(`Found ${targetLinks.length} unique sources.`, 'success');
+
       setStatus('scraping');
       let successCount = 0;
-      
+
       const scrapePromises = targetLinks.map(async (link) => {
         updateSourceStatus(link.url, 'reading');
-        addLog(`Reading: ${link.title.substring(0, 40)}...`, 'info');
+        addLog(`Reading: ${link.title.slice(0, 44)}...`, 'info');
         const text = await aiWebScrape(link.url);
         if (text && text.length > 200) {
           successCount++;
           updateSourceStatus(link.url, 'done');
-          addLog(`Extracted ${(text.length / 1024).toFixed(1)}KB from ${getDomain(link.url)}`, 'success');
-          return `\n\n--- Source: ${link.url} ---\n${text.substring(0, 8000)}`;
-        } else {
-          updateSourceStatus(link.url, 'failed');
-          addLog(`Failed to read content from ${getDomain(link.url)}`, 'warn');
-          return '';
+          addLog(`Extracted ${(text.length / 1024).toFixed(1)} KB from ${getDomain(link.url)}`, 'success');
+          return `\n\n--- Source: ${link.url} ---\n${text.slice(0, 8000)}`;
         }
+        updateSourceStatus(link.url, 'failed');
+        addLog(`Skipped ${getDomain(link.url)} (insufficient readable text)`, 'warn');
+        return '';
       });
-      
+
       const scrapedResults = await Promise.all(scrapePromises);
       const scrapedData = scrapedResults.join('\n');
-      
-      setProgress(75);
-      addLog(`Successfully analyzed ${successCount} sources. Total data extracted: ${(scrapedData.length / 1024).toFixed(1)}KB`, 'success');
-      
+
+      setProgress(76);
+      addLog(`Analyzed ${successCount} sources (${(scrapedData.length / 1024).toFixed(1)} KB).`, 'success');
+
       if (successCount === 0) {
-         addLog('Failed to extract sufficient data. Aborting generation.', 'error');
-         setStatus('idle');
-         return;
+        addLog('Could not extract enough readable content from sources.', 'error');
+        setErrorBanner('No readable sources were extracted. Try rephrasing your topic.');
+        setStatus('idle');
+        return;
       }
 
-      // Step 4: Generate Report
       setStatus('generating');
-      setProgress(85);
-      addLog('Synthesizing data and generating comprehensive report...', 'info');
-      
-      const reportPrompt = `You are an elite research analyst. I have compiled raw data from multiple websites regarding the topic: "${topic}".
-      
-Please write a highly detailed, comprehensive, and well-structured Markdown research paper based on the data below.
-Use academic formatting, clear headings, bullet points, and cite your sources using the URLs provided.
-CRITICAL: Ensure the entire report is complete. DO NOT stop abruptly. If necessary, be concise, but you must complete the document and properly close all formatting.
+      setProgress(86);
+      addLog('Synthesizing structured research report...', 'info');
+
+      const reportPrompt = `You are a research analyst. I have compiled raw data from multiple websites regarding the topic: "${activeTopic}".
+
+Please write a detailed, well-structured Markdown research report based on the data below.
+Use clear headings, concise bullet points, and cite sources using the URLs provided.
+Ensure the entire report is complete and properly closed.
 
 RAW EXTRACTED DATA:
-${scrapedData.substring(0, 60000)}
+${scrapedData.slice(0, 60000)}
 
-Topic to focus on: ${topic}`;
+Topic: ${activeTopic}`;
 
       const finalReport = await aiChat(
         [{ role: 'user', content: reportPrompt }],
-        (chunk) => setReport(chunk)
+        (chunk) => setReport(chunk),
+        currentModel
       );
-      
+
       setReport(finalReport);
       setStatus('done');
       setProgress(100);
-      addLog('Research Complete!', 'success');
-      
+      addLog('Research complete.', 'success');
     } catch (e: any) {
-      addLog(`Error during research: ${e.message}`, 'error');
+      const msg = e?.message || 'Unexpected error during research.';
+      addLog(`Error: ${msg}`, 'error');
+      setErrorBanner(msg);
       setStatus('idle');
     }
   };
@@ -242,252 +272,351 @@ Topic to focus on: ${topic}`;
   const handleEditReport = async () => {
     if (!editPrompt.trim() || isEditing) return;
     setIsEditing(true);
-    addLog(`AI Editing Report: "${editPrompt}"`, 'info');
+    setErrorBanner(null);
+    addLog(`Applying revision: "${editPrompt}"`, 'info');
     try {
-      const prompt = `You are an elite research analyst. I have an existing research report on the topic: "${topic}".
-The user has requested the following edits: "${editPrompt}"
+      const prompt = `You are a research analyst. Revise this existing Markdown report on "${topic}" using the user's instructions: "${editPrompt}". Keep all citations intact and complete every section.
 
 EXISTING REPORT:
-${report}
+${report}`;
 
-Please rewrite the report incorporating the user's edits. Keep it highly detailed and well-structured in Markdown.
-CRITICAL: Ensure the entire report is complete. DO NOT stop abruptly. If necessary, be concise, but you must complete the final sections. Do not cut off halfway!`;
-      
       const updatedReport = await aiChat(
         [{ role: 'user', content: prompt }],
-        (chunk) => setReport(chunk)
+        (chunk) => setReport(chunk),
+        currentModel
       );
       setReport(updatedReport);
       setEditPrompt('');
       setShowEditBox(false);
-      addLog('Report successfully updated!', 'success');
+      addLog('Report updated.', 'success');
     } catch (e: any) {
-      addLog(`Edit failed: ${e.message}`, 'error');
-      alert('Failed to edit report.');
+      const msg = e?.message || 'Failed to update report.';
+      addLog(`Edit failed: ${msg}`, 'error');
+      setErrorBanner(msg);
     } finally {
       setIsEditing(false);
     }
   };
 
-  const getStatusColor = (type: ResearchLog['type']) => {
+  const resetResearch = () => {
+    setStatus('idle');
+    setTopic('');
+    setReport('');
+    setSources([]);
+    setLogs([]);
+    setProgress(0);
+    setErrorBanner(null);
+    setShowEditBox(false);
+  };
+
+  const getLogColor = (type: ResearchLog['type']) => {
     switch (type) {
-      case 'info': return 'text-blue-400';
-      case 'success': return 'text-emerald-400';
-      case 'warn': return 'text-amber-400';
-      case 'error': return 'text-rose-400';
-      default: return 'text-white/60';
+      case 'info': return 'text-[#A5B0FF]';
+      case 'success': return 'text-[#34D399]';
+      case 'warn': return 'text-[#FBBF24]';
+      case 'error': return 'text-[#FB7185]';
+      default: return 'text-[#A1A1B5]';
     }
   };
 
   const getSourceStatusIcon = (s: ResearchSource['status']) => {
     switch (s) {
-      case 'searching': return <Loader2 className="w-3 h-3 animate-spin text-blue-400" />;
-      case 'found': return <Globe className="w-3 h-3 text-white/40" />;
-      case 'reading': return <Loader2 className="w-3 h-3 animate-spin text-amber-400" />;
-      case 'done': return <CheckCircle2 className="w-3 h-3 text-emerald-400" />;
-      case 'failed': return <span className="w-3 h-3 rounded-full bg-rose-500/30 block" />;
+      case 'searching':
+      case 'reading':
+        return <Loader2 className="w-3.5 h-3.5 animate-spin text-[#8491FF]" />;
+      case 'done':
+        return <CheckCircle2 className="w-3.5 h-3.5 text-[#34D399]" />;
+      case 'failed':
+        return <AlertCircle className="w-3.5 h-3.5 text-[#FB7185]" />;
+      default:
+        return <Globe className="w-3.5 h-3.5 text-[#6E6E82]" />;
     }
   };
 
+  const showWorkspace = status !== 'idle' || !!report || logs.length > 0;
+  const isRunning = status !== 'idle' && status !== 'done';
+
   return (
-    <div className="flex flex-col h-full overflow-hidden p-4 sm:p-6 gap-4 sm:gap-6">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center shadow-lg shadow-indigo-500/5">
-            <Globe className="w-6 h-6 text-indigo-400" />
+    <div className="flex flex-col h-full overflow-hidden p-4 sm:p-6 gap-4 sm:gap-5">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-3 shrink-0 max-w-6xl w-full mx-auto">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-[#6D7CFF]/12 border border-[#6D7CFF]/25 flex items-center justify-center shrink-0">
+            <Globe className="w-4 h-4 text-[#A5B0FF]" />
           </div>
           <div>
-            <h1 className="text-2xl font-black text-white tracking-tight font-['Plus_Jakarta_Sans']">Deep Research Agent</h1>
-            <p className="text-xs font-bold uppercase tracking-widest text-indigo-400 mt-1">Autonomous multi-source web intelligence</p>
+            <h1 className="text-[15px] font-semibold text-[#F4F4F6] tracking-tight">
+              Deep Research
+            </h1>
+            <p className="text-[12px] text-[#6E6E82]">
+              Multi-source web synthesis and cited reports
+            </p>
           </div>
         </div>
+        {showWorkspace && (
+          <button
+            type="button"
+            onClick={resetResearch}
+            className="h-9 px-3.5 rounded-lg surface-glass hover:border-white/[0.18] text-[12.5px] font-medium text-[#E2E2EC] flex items-center gap-2 transition-colors whitespace-nowrap"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            New topic
+          </button>
+        )}
       </div>
 
-      {status === 'idle' && !report && (
-        <div className="flex-1 flex flex-col items-center justify-center max-w-2xl mx-auto w-full gap-6">
-          <div className="w-20 h-20 rounded-3xl bg-blue-500/10 flex items-center justify-center animate-pulse">
-            <Search className="w-10 h-10 text-blue-400" />
+      {/* Inline error banner */}
+      <AnimatePresence>
+        {errorBanner && (
+          <motion.div
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            className="max-w-6xl w-full mx-auto flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-[#FB7185]/12 border border-[#FB7185]/30 text-[#FECDD3] text-[13px] shrink-0"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertCircle className="w-4 h-4 text-[#FB7185] shrink-0" />
+              <span className="truncate">{errorBanner}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setErrorBanner(null)}
+              aria-label="Dismiss error"
+              className="p-1 text-[#FB7185] hover:text-white rounded"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Landing state */}
+      {!showWorkspace && (
+        <div className="flex-1 flex flex-col items-center justify-center max-w-2xl mx-auto w-full gap-5 py-8">
+          <div className="w-12 h-12 rounded-2xl bg-[#6D7CFF]/12 border border-[#6D7CFF]/30 flex items-center justify-center shadow-[0_12px_32px_-12px_rgba(109,124,255,0.45)]">
+            <Search className="w-5 h-5 text-[#A5B0FF]" />
           </div>
-          <h2 className="text-4xl font-['Playfair_Display'] font-medium text-white/90 text-center tracking-tight">What would you like to research?</h2>
-          <div className="w-full relative apple-glass-card rounded-2xl overflow-hidden p-2 transition-all duration-300 focus-within:border-white/20 focus-within:shadow-[0_8px_30px_rgba(99,102,241,0.1)] group">
+          <h2 className="text-[clamp(1.75rem,3.6vw,2.5rem)] font-semibold tracking-[-0.025em] text-gradient-landing text-center leading-[1.15] [text-wrap:balance]">
+            What would you like to investigate?
+          </h2>
+
+          <div className="w-full surface-refractive iris-ring rounded-2xl p-2 transition-all duration-150">
             <textarea
               value={topic}
-              onChange={e => setTopic(e.target.value)}
-              placeholder="e.g. The impact of solid-state batteries on the EV market by 2030..."
-              className="w-full bg-transparent border-none outline-none text-white p-4 resize-none min-h-[120px] placeholder:text-white/20 font-['DM_Sans'] text-lg"
+              onChange={(e) => setTopic(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault();
+                  startResearch();
+                }
+              }}
+              placeholder="Enter a research question or topic..."
+              className="w-full bg-transparent outline-none text-[#F4F4F6] p-3.5 resize-none min-h-[112px] placeholder:text-[#6E6E82] text-[15px] leading-relaxed"
             />
-            <div className="flex items-center justify-between p-2 pointer-events-auto">
-              <button 
-                onClick={() => setShowModelSelector(true)} 
-                className="flex items-center gap-1 px-3 py-1.5 rounded-full hover:bg-white/5 text-[11px] font-bold text-white/50 hover:text-white transition-all border border-transparent hover:border-white/5"
+            <div className="flex items-center justify-between gap-2 px-2 pb-1">
+              <button
+                type="button"
+                onClick={() => setShowModelSelector(true)}
+                className="flex items-center gap-1.5 h-9 px-3 rounded-lg hover:bg-white/[0.06] text-[12.5px] font-medium text-[#A1A1B5] hover:text-[#F4F4F6] transition-colors max-w-[200px]"
               >
-                <span>{currentModel.label}</span>
-                <ChevronDown className="w-3 h-3 opacity-50" />
+                <span className="truncate">{currentModel.label.split(' (')[0]}</span>
+                <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-60" />
               </button>
-              
-              <button 
-                onClick={startResearch}
+              <button
+                type="button"
+                onClick={() => startResearch()}
                 disabled={!topic.trim()}
-                className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:hover:bg-indigo-600 text-white font-bold rounded-xl flex items-center gap-2 transition-all shadow-lg"
+                className="h-9 px-4 bg-[#6D7CFF] hover:bg-[#8491FF] disabled:opacity-40 text-[#09090C] font-semibold rounded-lg flex items-center gap-1.5 text-[13px] transition-colors whitespace-nowrap"
               >
-                <Sparkles className="w-4 h-4" /> Start Research
+                Start research <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full pt-2">
+            {STARTER_TOPICS.map((t, i) => (
+              <button
+                key={i}
+                type="button"
+                onClick={() => startResearch(t)}
+                className="surface-glass hover:border-[#6D7CFF]/35 rounded-xl p-3.5 text-left text-[12.5px] leading-snug text-[#C8C8DA] hover:text-[#F4F4F6] transition-colors"
+              >
+                {t}
+              </button>
+            ))}
           </div>
         </div>
       )}
 
-      {status !== 'idle' && (
-        <div className="flex-1 flex flex-col lg:flex-row gap-4 overflow-y-auto lg:overflow-hidden pb-safe">
-          
-          {/* Left: Sources Panel + Logs */}
+      {/* Active / Completed workspace */}
+      {showWorkspace && (
+        <div className="flex-1 flex flex-col lg:flex-row gap-4 max-w-6xl w-full mx-auto overflow-y-auto lg:overflow-hidden min-h-0">
+          {/* Left rail: Sources & Run Activity */}
           <div className="flex flex-col gap-4 w-full lg:w-[320px] shrink-0 lg:overflow-hidden">
-            {/* Sources Panel */}
             {sources.length > 0 && (
-              <div className="apple-glass-card rounded-3xl border border-white/10 flex flex-col overflow-hidden max-h-[50%] shadow-[0_8px_30px_rgba(0,0,0,0.5)]">
-                <div className="px-5 py-4 border-b border-white/[0.08] bg-white/[0.02] flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/50 flex items-center gap-2">
-                    <Globe className="w-3.5 h-3.5 text-blue-400" />
-                    Sources Found
+              <div className="surface-glass rounded-2xl flex flex-col overflow-hidden max-h-[48%]">
+                <div className="px-4 py-3 border-b border-white/[0.07] flex items-center justify-between text-[12.5px]">
+                  <span className="font-medium text-[#F4F4F6] flex items-center gap-2">
+                    <Globe className="w-3.5 h-3.5 text-[#8491FF]" /> Sources
                   </span>
-                  <span className="text-[11px] font-bold text-white/30">{sources.length} sites</span>
+                  <span className="font-mono text-[12px] text-[#6E6E82] tabular-nums">
+                    {sources.length}
+                  </span>
                 </div>
-                <div className="flex-1 overflow-y-auto divide-y divide-white/[0.04] hide-scrollbar">
+                <div className="flex-1 overflow-y-auto divide-y divide-white/[0.05] hide-scrollbar">
                   {sources.map((src, i) => (
-                    <motion.a
+                    <a
                       key={i}
                       href={src.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      initial={{ opacity: 0, x: -10 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: i * 0.05 }}
-                      className="flex items-center gap-3 px-4 py-3 hover:bg-white/[0.03] transition-colors group"
+                      className="flex items-center gap-3 px-4 py-2.5 hover:bg-white/[0.04] transition-colors group"
                     >
-                      <div className="w-6 h-6 bg-white/5 rounded-lg flex items-center justify-center shrink-0 overflow-hidden">
-                        <img src={src.favicon} alt="" className="w-4 h-4" onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+                      <div className="w-6 h-6 bg-white/[0.06] rounded-md flex items-center justify-center shrink-0 overflow-hidden">
+                        <img
+                          src={src.favicon}
+                          alt=""
+                          className="w-4 h-4"
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).style.display = 'none';
+                          }}
+                        />
                       </div>
-                      <div className="flex-1 overflow-hidden">
-                        <p className="text-[12px] font-medium text-white/80 truncate group-hover:text-blue-400 transition-colors">{src.title}</p>
-                        <p className="text-[10px] text-white/30 truncate">{src.domain}</p>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[12.5px] font-medium text-[#E2E2EC] truncate group-hover:text-[#A5B0FF] transition-colors">
+                          {src.title}
+                        </p>
+                        <p className="text-[11px] text-[#6E6E82] truncate">{src.domain}</p>
                       </div>
-                      <div className="shrink-0">
-                        {getSourceStatusIcon(src.status)}
-                      </div>
-                    </motion.a>
+                      <div className="shrink-0">{getSourceStatusIcon(src.status)}</div>
+                    </a>
                   ))}
                 </div>
               </div>
             )}
 
-            {/* Terminal / Logs Panel */}
-            <div className="h-[250px] shrink-0 lg:h-auto lg:flex-1 apple-glass-card rounded-3xl border border-white/10 flex flex-col overflow-hidden shadow-[0_8px_30px_rgba(0,0,0,0.5)]">
-              <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between bg-white/[0.02]">
-                <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/50 flex items-center gap-2">
-                  <Loader2 className={`w-3.5 h-3.5 ${status !== 'done' ? 'animate-spin text-indigo-400' : 'text-emerald-400 hidden'}`} />
-                  {status !== 'done' ? 'Agent Active' : 'Task Complete'}
+            <div className="h-[220px] shrink-0 lg:h-auto lg:flex-1 surface-glass rounded-2xl flex flex-col overflow-hidden">
+              <div className="px-4 py-3 border-b border-white/[0.07] flex items-center justify-between text-[12.5px]">
+                <span className="font-medium text-[#F4F4F6] flex items-center gap-2">
+                  {isRunning && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#8491FF]" />}
+                  {isRunning ? 'Researching' : status === 'done' ? 'Completed' : 'Run log'}
                 </span>
-                <span className="text-[11px] font-bold text-white/30">{progress}%</span>
+                <span className="font-mono text-[12px] text-[#6E6E82] tabular-nums">{progress}%</span>
               </div>
-              {/* Progress Bar */}
-              <div className="w-full h-1 bg-black/40">
-                <div className="h-full bg-indigo-500 transition-all duration-500" style={{ width: `${progress}%` }} />
+              <div className="w-full h-1 bg-white/[0.05]">
+                <div
+                  className="h-full bg-[#6D7CFF] transition-all duration-300"
+                  style={{ width: `${progress}%` }}
+                />
               </div>
-              
-              <div className="flex-1 overflow-y-auto p-4 font-mono text-[11px] leading-relaxed hide-scrollbar space-y-2">
+              <div className="flex-1 overflow-y-auto p-3.5 font-mono text-[11.5px] leading-relaxed hide-scrollbar space-y-2">
                 {logs.map((log, i) => (
-                  <motion.div key={i} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} className="flex gap-3">
-                    <span className="text-white/20 shrink-0">[{log.time}]</span>
-                    <span className={getStatusColor(log.type)}>{log.msg}</span>
-                  </motion.div>
+                  <div key={i} className="flex gap-2.5">
+                    <span className="text-[#6E6E82] shrink-0 tabular-nums">{log.time}</span>
+                    <span className={getLogColor(log.type)}>{log.msg}</span>
+                  </div>
                 ))}
                 <div ref={logsEndRef} />
               </div>
             </div>
           </div>
 
-          {/* Right: Report Panel */}
-          <div className="min-h-[500px] shrink-0 lg:min-h-0 lg:flex-1 apple-glass-card rounded-3xl border border-white/10 flex flex-col overflow-hidden shadow-[0_8px_30px_rgba(0,0,0,0.5)]">
-            <div className="px-6 py-5 border-b border-white/[0.08] bg-white/[0.02] flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <FileText className="w-5 h-5 text-indigo-400" />
-                <span className="font-bold text-white/90 hidden sm:inline">Research Paper</span>
+          {/* Right canvas: Report */}
+          <div className="min-h-[460px] shrink-0 lg:min-h-0 lg:flex-1 surface-glass rounded-2xl flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-white/[0.07] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <FileText className="w-4 h-4 text-[#8491FF] shrink-0" />
+                <span className="text-[13.5px] font-semibold text-[#F4F4F6] truncate">
+                  {topic || 'Research report'}
+                </span>
               </div>
-              {status === 'done' && (
-                <div className="flex items-center gap-2">
-                  <button onClick={handleCopy} className="p-2 rounded-lg bg-white/5 hover:bg-white/10 transition-colors text-white/70 hover:text-white" title="Copy to clipboard">
-                    {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+
+              {report && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleCopy}
+                    className="p-2 rounded-lg hover:bg-white/[0.07] text-[#A1A1B5] hover:text-[#F4F4F6] transition-colors"
+                    title="Copy markdown"
+                    aria-label="Copy markdown"
+                  >
+                    {copied ? <Check className="w-4 h-4 text-[#34D399]" /> : <Copy className="w-4 h-4" />}
                   </button>
-                  <div className="hidden sm:flex items-center gap-1 bg-white/5 p-1 rounded-xl">
-                    <button onClick={() => handleDownload('md')} className="px-3 py-1.5 text-[10px] font-bold text-white/70 hover:text-white hover:bg-white/10 rounded-lg transition-colors">
-                      .MD
-                    </button>
-                    <button onClick={() => handleDownload('txt')} className="px-3 py-1.5 text-[10px] font-bold text-white/70 hover:text-white hover:bg-white/10 rounded-lg transition-colors">
-                      .TXT
-                    </button>
-                    <button onClick={() => handleDownload('html')} className="px-3 py-1.5 text-[10px] font-bold text-white/70 hover:text-white hover:bg-white/10 rounded-lg transition-colors">
-                      .HTML
-                    </button>
+                  <div className="hidden sm:flex items-center gap-0.5 bg-[#0E0E12] border border-white/[0.07] p-0.5 rounded-lg">
+                    {(['md', 'txt', 'html'] as const).map((fmt) => (
+                      <button
+                        key={fmt}
+                        type="button"
+                        onClick={() => handleDownload(fmt)}
+                        className="px-2.5 py-1 text-[11.5px] font-mono text-[#A1A1B5] hover:text-[#F4F4F6] hover:bg-white/[0.06] rounded-md transition-colors"
+                      >
+                        .{fmt}
+                      </button>
+                    ))}
                   </div>
-                  <button onClick={() => handleDownload('md')} className="sm:hidden p-2 rounded-lg bg-white/5 hover:bg-white/10 transition-colors text-white/70 hover:text-white" title="Download">
+                  <button
+                    type="button"
+                    onClick={() => handleDownload('md')}
+                    className="sm:hidden p-2 rounded-lg hover:bg-white/[0.07] text-[#A1A1B5]"
+                    title="Download Markdown"
+                    aria-label="Download Markdown"
+                  >
                     <Download className="w-4 h-4" />
                   </button>
-                  
-                  <button 
-                    onClick={() => setShowEditBox(!showEditBox)} 
-                    className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors flex items-center gap-2 ${showEditBox ? 'bg-indigo-600 text-white' : 'bg-indigo-500/20 text-indigo-300 hover:bg-indigo-500/30'}`}
-                  >
-                    <Sparkles className="w-3 h-3" /> <span className="hidden sm:inline">Edit</span>
-                  </button>
-                  
-                  <div className="w-px h-6 bg-white/10 mx-1" />
-                  
-                  <button onClick={() => { setStatus('idle'); setTopic(''); setReport(''); setSources([]); }} className="px-3 py-1.5 text-xs font-bold bg-white/10 hover:bg-white/20 rounded-lg transition-colors flex items-center gap-2">
-                    <RefreshCw className="w-3 h-3" /> <span className="hidden sm:inline">New Research</span>
-                  </button>
-                </div>
-              )}
-            </div>
-            
-            <div className="flex-1 overflow-y-auto p-6 lg:p-10 hide-scrollbar user-message-markdown">
-              {report ? (
-                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-                  <MessageContent content={report} isCodex={false} />
-                </motion.div>
-              ) : (
-                <div className="h-full flex flex-col items-center justify-center text-white/20 space-y-4">
-                  <BookOpen className="w-16 h-16 opacity-20" />
-                  <p className="text-sm font-medium">Waiting for data synthesis...</p>
+                  {status === 'done' && (
+                    <button
+                      type="button"
+                      onClick={() => setShowEditBox((v) => !v)}
+                      className={`h-8 px-3 text-[12px] font-medium rounded-lg transition-colors flex items-center gap-1.5 border ${
+                        showEditBox
+                          ? 'bg-[#6D7CFF] text-[#09090C] border-[#6D7CFF]'
+                          : 'bg-[#6D7CFF]/12 text-[#A5B0FF] border-[#6D7CFF]/25 hover:bg-[#6D7CFF]/20'
+                      }`}
+                    >
+                      <PenLine className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Revise</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
 
-            {/* AI Edit Box */}
+            <div className="flex-1 overflow-y-auto p-5 sm:p-8 hide-scrollbar">
+              {report ? (
+                <MessageContent content={report} isCodex={false} />
+              ) : (
+                <div className="h-full flex flex-col items-center justify-center text-[#6E6E82] gap-3 py-16">
+                  <BookOpen className="w-10 h-10 opacity-40" />
+                  <p className="text-[13.5px]">Waiting for source synthesis...</p>
+                </div>
+              )}
+            </div>
+
             <AnimatePresence>
               {showEditBox && (
-                <motion.div 
-                  initial={{ opacity: 0, y: 20 }} 
-                  animate={{ opacity: 1, y: 0 }} 
-                  exit={{ opacity: 0, y: 20 }}
-                  className="p-4 border-t border-white/10 bg-black/40 backdrop-blur-md"
+                <motion.div
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 12 }}
+                  className="p-3.5 border-t border-white/[0.07] bg-[#0E0E12]/90"
                 >
-                  <div className="flex items-center gap-2 max-w-3xl mx-auto relative">
-                    <input 
-                      type="text" 
+                  <div className="flex items-center gap-2 max-w-3xl mx-auto">
+                    <input
+                      type="text"
                       value={editPrompt}
-                      onChange={e => setEditPrompt(e.target.value)}
-                      onKeyDown={e => e.key === 'Enter' && handleEditReport()}
+                      onChange={(e) => setEditPrompt(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && handleEditReport()}
                       disabled={isEditing}
-                      placeholder="e.g. Make the introduction shorter, or add a section about cost..."
-                      className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder:text-white/30 outline-none focus:border-indigo-500/50 transition-all"
+                      placeholder="Ask for revisions (e.g. shorten intro, add cost table)..."
+                      className="flex-1 bg-[#15151B] border border-white/[0.09] rounded-lg px-3.5 py-2.5 text-[13.5px] text-[#F4F4F6] placeholder:text-[#6E6E82] outline-none focus:border-[#6D7CFF]/50 transition-colors"
                     />
-                    <button 
+                    <button
+                      type="button"
                       onClick={handleEditReport}
                       disabled={!editPrompt.trim() || isEditing}
-                      className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white px-4 py-3 rounded-xl transition-all font-bold text-sm flex items-center gap-2 shadow-lg"
+                      className="h-10 px-4 bg-[#6D7CFF] hover:bg-[#8491FF] disabled:opacity-40 text-[#09090C] rounded-lg transition-colors font-semibold text-[13px] flex items-center gap-1.5 whitespace-nowrap"
                     >
-                      {isEditing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                      <span className="hidden sm:inline">Apply</span>
+                      {isEditing ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Apply'}
                     </button>
                   </div>
                 </motion.div>

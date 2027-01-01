@@ -1,265 +1,316 @@
 "use client";
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { User, Film, Image as ImageIcon, XCircle, Loader2, History, Activity, Database, Trash2, Shield, Settings, MessageSquare } from 'lucide-react';
-import { GlassCard, cn } from './GlassCard';
+import {
+  User,
+  Film,
+  Image as ImageIcon,
+  XCircle,
+  Loader2,
+  History,
+  Activity,
+  Trash2,
+  Settings,
+  Check,
+} from 'lucide-react';
+import { cn } from './GlassCard';
 import { vibrate } from '../utils/helpers';
 import type { UserData } from './AuthScreen';
 import localforage from 'localforage';
 
-
 function CustomInstructionsEditor() {
-  const [instructions, setInstructions] = useState(() => localStorage.getItem('inixa_custom_instructions') || '');
+  const [instructions, setInstructions] = useState(() => {
+    try {
+      return localStorage.getItem('inixa_custom_instructions') || '';
+    } catch {
+      return '';
+    }
+  });
   const [saved, setSaved] = useState(false);
 
   const handleSave = () => {
-    localStorage.setItem('inixa_custom_instructions', instructions);
+    try {
+      localStorage.setItem('inixa_custom_instructions', instructions);
+    } catch {}
     setSaved(true);
-    vibrate(30);
-    setTimeout(() => setSaved(false), 2000);
+    vibrate(20);
+    setTimeout(() => setSaved(false), 1800);
   };
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2 px-1">
-        <Settings className="w-4 h-4 text-indigo-400" />
-        <h3 className="text-base font-black text-white tracking-tight">Custom Instructions</h3>
+    <section className="surface-glass rounded-2xl p-5 space-y-3">
+      <div className="flex items-center gap-2">
+        <Settings className="w-4 h-4 text-[#8491FF]" />
+        <h3 className="text-[15px] font-semibold text-[#F4F4F6]">Custom instructions</h3>
       </div>
-      <p className="text-[11px] text-white/30 px-1 leading-relaxed">
-        Tell the AI about yourself and how you want it to respond. These rules apply to every conversation.
+      <p className="text-[13px] text-[#A1A1B5] leading-relaxed">
+        Share context or response preferences applied across conversations.
       </p>
       <textarea
         value={instructions}
         onChange={(e) => setInstructions(e.target.value)}
-        placeholder={"Example:\n• I am a B.Tech AI & DS student\n• Always respond in Tamil\n• I prefer code examples in Python\n• Keep answers concise"}
-        className="w-full h-32 bg-white/[0.03] border border-white/[0.08] rounded-2xl p-4 text-sm text-white/80 placeholder-white/20 resize-none focus:outline-none focus:border-indigo-500/40 focus:ring-1 focus:ring-indigo-500/20 transition-all"
+        placeholder="Example: Prefer concise explanations and TypeScript code examples."
+        className="w-full h-28 bg-[#0E0E12] border border-white/[0.08] rounded-xl p-3.5 text-[13.5px] text-[#F4F4F6] placeholder:text-[#6E6E82] resize-none focus:outline-none focus:border-[#6D7CFF]/45 transition-colors"
       />
-      <motion.button
-        whileTap={{ scale: 0.97 }}
-        onClick={handleSave}
-        className={cn(
-          "w-full py-3 rounded-xl font-bold text-xs uppercase tracking-widest transition-all",
-          saved 
-            ? "bg-emerald-500/20 border border-emerald-500/30 text-emerald-400" 
-            : "bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 hover:bg-indigo-500/20"
-        )}
-      >
-        {saved ? '✓ Saved!' : 'Save Instructions'}
-      </motion.button>
-    </div>
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={handleSave}
+          className={cn(
+            'h-9 px-4 rounded-lg text-[13px] font-semibold transition-colors flex items-center gap-1.5',
+            saved
+              ? 'bg-[#34D399]/18 border border-[#34D399]/35 text-[#34D399]'
+              : 'bg-[#6D7CFF] hover:bg-[#8491FF] text-[#09090C]'
+          )}
+        >
+          {saved && <Check className="w-3.5 h-3.5" />}
+          {saved ? 'Saved' : 'Save instructions'}
+        </button>
+      </div>
+    </section>
   );
 }
 
 function HistoryGallery() {
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-
-  const loadGallery = async () => {
-    try {
-      const data = await localforage.getItem<any[]>('inixa_gallery') || [];
-      const renderedItems = data.map(item => ({
-        ...item,
-        renderUrl: typeof item.blob === 'string' ? item.blob : URL.createObjectURL(item.blob)
-      }));
-      setItems(renderedItems);
-    } catch { } finally { setLoading(false); }
-  };
+  const urlsRef = useRef<string[]>([]);
 
   useEffect(() => {
-    loadGallery();
+    let active = true;
+    (async () => {
+      try {
+        const data = (await localforage.getItem<any[]>('inixa_gallery')) || [];
+        if (!active) return;
+        const created: string[] = [];
+        const rendered = data.map((item) => {
+          if (typeof item.blob === 'string') {
+            return { ...item, renderUrl: item.blob };
+          }
+          const url = URL.createObjectURL(item.blob);
+          created.push(url);
+          return { ...item, renderUrl: url };
+        });
+        urlsRef.current = created;
+        setItems(rendered);
+      } catch {
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+
     return () => {
-      items.forEach(item => { if (item.renderUrl && typeof item.blob !== 'string') URL.revokeObjectURL(item.renderUrl); });
+      active = false;
+      urlsRef.current.forEach((u) => URL.revokeObjectURL(u));
+      urlsRef.current = [];
     };
   }, []);
 
   const deleteItem = async (id: number) => {
-    vibrate(60);
-    const newItems = items.filter(item => item.id !== id);
+    vibrate(30);
+    const target = items.find((i) => i.id === id);
+    if (target && typeof target.blob !== 'string' && target.renderUrl) {
+      URL.revokeObjectURL(target.renderUrl);
+    }
+    const newItems = items.filter((item) => item.id !== id);
     setItems(newItems);
-    const dbItems = newItems.map(item => {
-      const { renderUrl, ...rest } = item;
-      return rest;
-    });
+    const dbItems = newItems.map(({ renderUrl: _r, ...rest }) => rest);
     await localforage.setItem('inixa_gallery', dbItems);
   };
 
-  if (loading) return <div className="flex justify-center p-10"><Loader2 className="w-6 h-6 text-blue-400 animate-spin" /></div>;
-  if (items.length === 0) return (
-    <div className="flex flex-col items-center justify-center p-10 text-white/20 text-center gap-3 bg-white/[0.02] border border-white/[0.05] rounded-[32px]">
-      <History className="w-10 h-10 mb-2 opacity-30" />
-      <p className="text-sm font-bold">No Saved Creations</p>
-      <p className="text-[9px] uppercase tracking-widest leading-relaxed px-4">Generated media will appear here.</p>
-    </div>
-  );
+  if (loading) {
+    return (
+      <div className="flex justify-center p-10">
+        <Loader2 className="w-5 h-5 text-[#8491FF] animate-spin" />
+      </div>
+    );
+  }
+
+  if (items.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center p-10 text-center gap-2 surface-glass rounded-2xl text-[#6E6E82]">
+        <History className="w-7 h-7 opacity-50 mb-1" />
+        <p className="text-[14px] font-medium text-[#E2E2EC]">No saved creations</p>
+        <p className="text-[12.5px]">Images and videos you generate will appear here.</p>
+      </div>
+    );
+  }
 
   return (
-    <div className="grid grid-cols-1 gap-5">
-      {items.map(item => (
-        <GlassCard key={item.id} className="overflow-hidden group">
-          <div className="p-3 border-b border-white/[0.06] flex items-center justify-between bg-black/20">
-            <div className="flex items-center gap-2">
-              {item.type === 'video' ? <Film className="w-4 h-4 text-violet-400" /> : <ImageIcon className="w-4 h-4 text-cyan-400" />}
-              <span className="text-[11px] font-bold text-white/70 max-w-[200px] truncate">{item.prompt || 'Untitled'}</span>
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {items.map((item) => (
+        <div key={item.id} className="surface-glass rounded-2xl overflow-hidden flex flex-col">
+          <div className="px-3.5 py-2.5 border-b border-white/[0.06] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              {item.type === 'video' ? (
+                <Film className="w-4 h-4 text-[#A5B0FF] shrink-0" />
+              ) : (
+                <ImageIcon className="w-4 h-4 text-[#A5B0FF] shrink-0" />
+              )}
+              <span className="text-[12.5px] font-medium text-[#E2E2EC] truncate">
+                {item.prompt || 'Untitled'}
+              </span>
             </div>
-            <motion.button onClick={() => deleteItem(item.id)} className="p-1 text-red-400/50 hover:text-red-400 transition-colors">
+            <button
+              type="button"
+              onClick={() => deleteItem(item.id)}
+              aria-label="Delete item"
+              className="p-1 text-[#6E6E82] hover:text-[#FB7185] transition-colors shrink-0"
+            >
               <XCircle className="w-4 h-4" />
-            </motion.button>
+            </button>
           </div>
           {item.type === 'video' ? (
-            <video src={item.renderUrl} controls className="w-full max-h-[400px] bg-black/50 object-cover" />
+            <video src={item.renderUrl} controls className="w-full max-h-[260px] bg-black object-cover" />
           ) : (
-            <img src={item.renderUrl} alt={item.prompt} className="w-full max-h-[400px] object-cover opacity-90 group-hover:opacity-100 transition-opacity" />
+            <img
+              src={item.renderUrl}
+              alt={item.prompt || 'Saved creation'}
+              className="w-full h-56 object-cover bg-[#0E0E12]"
+            />
           )}
-        </GlassCard>
+        </div>
       ))}
     </div>
   );
 }
 
-function TokenActivityWidget() {
-  const [history, setHistory] = useState<any[]>([]);
-
-  useEffect(() => {
-    const fetchStats = async () => {
-      try {
-        const res = await fetch('/api/stats');
-        const data = await res.json();
-        if (data.ok && data.tokenHistory) {
-          setHistory(data.tokenHistory);
-        }
-      } catch (e) {
-        // Silent fail
-      }
-    };
-    fetchStats();
-    const interval = setInterval(fetchStats, 5000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const maxTokens = Math.max(...history.map((d) => d.tokens), 10);
-  const chartData = [...history];
-  while (chartData.length < 30) {
-    chartData.unshift({ timestamp: 0, tokens: 0 });
-  }
-
-  return (
-    <div className="w-full h-32 bg-white/[0.02] border border-white/[0.05] rounded-2xl p-4 flex flex-col justify-between">
-      <div className="flex justify-between items-center mb-2">
-        <span className="text-xs font-bold text-white/50">Token Throughput (30m)</span>
-        <span className="text-[10px] uppercase tracking-widest text-indigo-400 font-bold">{history.length > 0 ? history[history.length - 1].tokens : 0} / min</span>
-      </div>
-      <div className="flex-1 flex items-end justify-between gap-0.5 overflow-hidden border-b border-white/[0.05] pb-1">
-        {chartData.slice(-30).map((item, index) => {
-          const heightPct = (item.tokens / maxTokens) * 100;
-          return (
-            <div 
-              key={index} 
-              className="w-full flex-1 bg-indigo-500/50 hover:bg-indigo-400 transition-all rounded-t-sm"
-              style={{ height: `${Math.max(heightPct, 5)}%`, opacity: item.timestamp === 0 ? 0.1 : 1 }}
-            />
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 export function ProfileScreen({ user, onLogout }: { user: UserData; onLogout: () => void }) {
+  const [lowPower, setLowPower] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('inixa_low_power');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [confirmClear, setConfirmClear] = useState(false);
+
+  const toggleLowPower = () => {
+    const next = !lowPower;
+    setLowPower(next);
+    try {
+      localStorage.setItem('inixa_low_power', String(next));
+    } catch {}
+    vibrate(15);
+  };
+
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex-1 overflow-y-auto hide-scrollbar p-6 space-y-8 pb-32">
-      <div className="flex items-center gap-5">
-        <div className="w-20 h-20 rounded-[30px] bg-gradient-to-br from-indigo-500 to-purple-600 p-[1px] shadow-2xl">
-          <div className="w-full h-full rounded-[29px] bg-black/40 backdrop-blur-3xl flex items-center justify-center border border-white/10 overflow-hidden">
-             <User className="w-8 h-8 text-white/80" />
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="flex-1 overflow-y-auto hide-scrollbar p-4 sm:p-6 pb-20"
+    >
+      <div className="max-w-3xl mx-auto space-y-6">
+        {/* Profile Header */}
+        <div className="surface-glass rounded-2xl p-5 flex items-center gap-4">
+          <div className="w-14 h-14 rounded-2xl bg-[#6D7CFF]/15 border border-[#6D7CFF]/30 flex items-center justify-center shrink-0">
+            <User className="w-6 h-6 text-[#A5B0FF]" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-[20px] font-semibold text-[#F4F4F6] tracking-tight truncate">
+              {user.name}
+            </h1>
+            <p className="text-[13px] text-[#A1A1B5] truncate">{user.email}</p>
+            <p className="text-[12px] text-[#6E6E82] mt-0.5 tabular-nums">
+              Local workspace · Joined {user.joined}
+            </p>
           </div>
         </div>
-        <div>
-          <h2 className="text-2xl font-black text-white leading-tight">{user.name}</h2>
-          <p className="text-sm text-white/40 font-medium">{user.email}</p>
-          <div className="flex items-center gap-2 mt-2">
-            <span className="text-[9px] px-2 py-0.5 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 font-black uppercase tracking-widest">Premium AI Plan</span>
-            <span className="text-[9px] text-white/20 uppercase tracking-widest font-bold">Joined {user.joined}</span>
-          </div>
-        </div>
-      </div>
 
-      {/* Stats Widgets */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between px-1">
-           <h3 className="text-base font-black text-white tracking-tight">Live Network Activity</h3>
-        </div>
-        <TokenActivityWidget />
-      </div>
+        {/* Custom Instructions */}
+        <CustomInstructionsEditor />
 
-      <div className="space-y-4">
-        <div className="flex items-center justify-between px-1">
-           <h3 className="text-base font-black text-white tracking-tight">Saved Creations</h3>
-        </div>
-        <HistoryGallery />
-      </div>
+        {/* Saved Creations */}
+        <section className="space-y-3">
+          <h3 className="text-[15px] font-semibold text-[#F4F4F6] px-1">Saved creations</h3>
+          <HistoryGallery />
+        </section>
 
-      {/* Custom Instructions */}
-      <CustomInstructionsEditor />
+        {/* Preferences & Data */}
+        <section className="space-y-3 pt-2">
+          <h3 className="text-[15px] font-semibold text-[#F4F4F6] px-1">Preferences & data</h3>
 
-      <div className="pt-4 space-y-3">
-        <h3 className="text-[11px] font-black text-white/30 uppercase tracking-widest px-1">Settings & Data</h3>
-        
-        <motion.button 
-          whileHover={{ scale: 1.02 }}
-          whileTap={{ scale: 0.98 }}
-          onClick={() => {
-            const saved = localStorage.getItem('inixa_low_power');
-            const current = saved === null ? true : saved === 'true';
-            localStorage.setItem('inixa_low_power', (!current).toString());
-            window.location.reload();
-          }}
-          className={cn("w-full py-4 rounded-2xl border flex items-center justify-between px-6 transition-all", 
-            (localStorage.getItem('inixa_low_power') === null || localStorage.getItem('inixa_low_power') === 'true') ? "bg-amber-500/10 border-amber-500/30" : "bg-white/5 border-white/10"
+          <button
+            type="button"
+            onClick={toggleLowPower}
+            className="w-full surface-glass rounded-2xl p-4 flex items-center justify-between gap-4 hover:border-white/[0.14] transition-colors"
+          >
+            <div className="flex items-center gap-3 text-left">
+              <Activity className="w-4 h-4 text-[#A5B0FF]" />
+              <div>
+                <p className="text-[13.5px] font-medium text-[#F4F4F6]">Reduced motion mode</p>
+                <p className="text-[12px] text-[#6E6E82]">Limit heavy background animations</p>
+              </div>
+            </div>
+            <span
+              className={cn(
+                'w-10 h-5 rounded-full relative transition-colors shrink-0',
+                lowPower ? 'bg-[#6D7CFF]' : 'bg-white/[0.14]'
+              )}
+            >
+              <span
+                className={cn(
+                  'absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform',
+                  lowPower ? 'translate-x-5' : 'translate-x-0.5'
+                )}
+              />
+            </span>
+          </button>
+
+          {!confirmClear ? (
+            <button
+              type="button"
+              onClick={() => setConfirmClear(true)}
+              className="w-full surface-glass rounded-2xl p-4 flex items-center gap-3 text-left hover:border-[#FB7185]/35 transition-colors group"
+            >
+              <Trash2 className="w-4 h-4 text-[#A1A1B5] group-hover:text-[#FB7185]" />
+              <div>
+                <p className="text-[13.5px] font-medium text-[#F4F4F6] group-hover:text-[#FECDD3]">
+                  Clear local data
+                </p>
+                <p className="text-[12px] text-[#6E6E82]">
+                  Remove saved chats, preferences, and local session
+                </p>
+              </div>
+            </button>
+          ) : (
+            <div className="rounded-2xl p-4 bg-[#FB7185]/10 border border-[#FB7185]/30 flex items-center justify-between gap-3">
+              <span className="text-[13px] text-[#FECDD3]">
+                Delete all local chat history and settings?
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(false)}
+                  className="h-8 px-3 rounded-lg text-[12.5px] text-[#C8C8DA] hover:text-white"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    localStorage.clear();
+                    window.location.reload();
+                  }}
+                  className="h-8 px-3 rounded-lg bg-[#FB7185] text-[#09090C] text-[12.5px] font-semibold hover:bg-[#FDA4AF]"
+                >
+                  Clear all
+                </button>
+              </div>
+            </div>
           )}
-        >
-          <div className="flex items-center gap-3">
-             <Activity className={cn("w-4 h-4", (localStorage.getItem('inixa_low_power') === null || localStorage.getItem('inixa_low_power') === 'true') ? "text-amber-400" : "text-white/40")} />
-             <div className="text-left">
-               <p className="text-xs font-bold text-white/80">Power Saver</p>
-               <p className="text-[8px] text-white/30 uppercase tracking-widest">Disable UI Animations</p>
-             </div>
-          </div>
-          <div className={cn("w-10 h-5 rounded-full relative transition-all", (localStorage.getItem('inixa_low_power') === null || localStorage.getItem('inixa_low_power') === 'true') ? "bg-amber-500" : "bg-white/10")}>
-             <div className={cn("absolute top-1 w-3 h-3 rounded-full bg-white transition-all", (localStorage.getItem('inixa_low_power') === null || localStorage.getItem('inixa_low_power') === 'true') ? "left-6" : "left-1")} />
-          </div>
-        </motion.button>
 
-        <motion.button 
-          whileHover={{ scale: 1.02 }}
-          whileTap={{ scale: 0.98 }}
-          onClick={() => {
-            if (confirm('Are you sure you want to clear all chat history and cached data? This cannot be undone.')) {
-              localStorage.clear();
-              window.location.reload();
-            }
-          }}
-          className="w-full py-4 rounded-2xl bg-white/5 hover:bg-red-500/10 border border-white/10 hover:border-red-500/30 flex items-center px-6 transition-all group"
-        >
-          <div className="flex items-center gap-3">
-             <Trash2 className="w-4 h-4 text-white/40 group-hover:text-red-400 transition-colors" />
-             <div className="text-left">
-               <p className="text-xs font-bold text-white/80 group-hover:text-red-400 transition-colors">Clear Local Data</p>
-               <p className="text-[8px] text-white/30 uppercase tracking-widest group-hover:text-red-400/50 transition-colors">Wipe all chats & settings</p>
-             </div>
-          </div>
-        </motion.button>
-
-        <motion.button onClick={onLogout} whileTap={{ scale: 0.95 }} className="w-full py-4 rounded-2xl bg-white/5 border border-white/10 text-white/50 hover:text-white hover:bg-white/10 font-bold text-xs uppercase tracking-widest mt-4">
-           Sign Out
-        </motion.button>
-      </div>
-
-      <div className="flex flex-col items-center justify-center pt-8 pb-4 opacity-30">
-        <Shield className="w-6 h-6 mb-2" />
-        <p className="text-[10px] font-black uppercase tracking-widest">Inixa OS v8.5 Preview</p>
-        <p className="text-[9px] mt-1 font-medium">End-to-End Encrypted Session</p>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="w-full h-11 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.08] text-[13.5px] font-medium text-[#E2E2EC] transition-colors mt-2"
+          >
+            Sign out
+          </button>
+        </section>
       </div>
     </motion.div>
   );
 }
-

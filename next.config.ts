@@ -1,21 +1,28 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  allowedDevOrigins: [
+    'ais-dev-6xyrh2ll6ofss57jlyys3e-113199496177.asia-southeast1.run.app',
+    'ais-pre-6xyrh2ll6ofss57jlyys3e-113199496177.asia-southeast1.run.app',
+    '*.run.app',
+    '*.asia-southeast1.run.app',
+    'localhost',
+    '127.0.0.1',
+  ],
   skipTrailingSlashRedirect: true,
   productionBrowserSourceMaps: false,
   async headers() {
     return [
       {
-        // Apply COEP/COOP only to non-vibe-studio routes
+        // Apply headers only to non-vibe-studio routes
         source: "/((?!vibe-studio).*)",
         headers: [
-          { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'X-XSS-Protection', value: '1; mode=block' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { 
             key: 'Content-Security-Policy',
-            value: "default-src 'self'; frame-src 'self' https://*.codesandbox.io https://*.workers.dev; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://cdn.jsdelivr.net https://unpkg.com https://esm.sh https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src * data: blob:; media-src * data: blob:; connect-src 'self' ws: wss: https: http://localhost:* http://127.0.0.1:*; worker-src 'self' blob:; frame-ancestors 'none';"
+            value: "default-src 'self'; frame-src 'self' https://*.codesandbox.io https://*.workers.dev; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://cdn.jsdelivr.net https://unpkg.com https://esm.sh https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src * data: blob:; media-src * data: blob:; connect-src 'self' ws: wss: https: http://localhost:* http://127.0.0.1:*; worker-src 'self' blob:;"
           },
         ],
       },

@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronUp, ChevronDown, Download, FileText, MonitorPlay, Sparkles, Image as ImageIcon, Quote, Maximize } from 'lucide-react';
+import { ChevronUp, ChevronDown, Download, FileText, Sparkles, Image as ImageIcon, Quote, Maximize, AlertCircle, X } from 'lucide-react';
 import pptxgen from 'pptxgenjs';
 
 interface GammaCard {
@@ -23,32 +23,29 @@ interface SlideDeckViewerProps {
 }
 
 export function SlideDeckViewer({ content, title }: SlideDeckViewerProps) {
-  const [deck, setDeck] = useState<GammaDeck | null>(null);
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isExporting, setIsExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  const deck = useMemo<GammaDeck | null>(() => {
     try {
       if (!content || content.includes('⚠️') || content.includes('❌')) {
-        setDeck(null);
-        return;
+        return null;
       }
-      
+
       const jsonMatch = content.match(/```json\n([\s\S]*?)\n```/);
       const rawJson = jsonMatch ? jsonMatch[1] : content.replace(/```json|```/g, '');
       const parsed = JSON.parse(rawJson);
-      
-      // Handle fallback if AI just returns an array instead of the wrapper object
+
       if (Array.isArray(parsed)) {
-        setDeck({ theme: 'default', cards: parsed });
+        return { theme: 'default', cards: parsed };
       } else if (parsed.cards) {
-        setDeck(parsed);
-      } else {
-        setDeck(null);
+        return parsed;
       }
-    } catch (e) {
-      setDeck(null);
+      return null;
+    } catch {
+      return null;
     }
   }, [content]);
 
@@ -159,10 +156,9 @@ export function SlideDeckViewer({ content, title }: SlideDeckViewerProps) {
         }
       }
 
-      await pptx.writeFile({ fileName: `${title.replace(/\s+/g, '_')}_Gamma.pptx` });
-    } catch (error) {
-      console.error(error);
-      alert('Failed to export PPTX');
+      await pptx.writeFile({ fileName: `${title.replace(/\s+/g, '_')}_Slides.pptx` });
+    } catch {
+      setExportError('Failed to export PPTX. Please try again.');
     } finally {
       setIsExporting(false);
     }
@@ -204,45 +200,57 @@ export function SlideDeckViewer({ content, title }: SlideDeckViewerProps) {
   };
 
   return (
-    <div ref={containerRef} className="flex flex-col bg-[#020617] border border-white/10 rounded-3xl overflow-hidden shadow-2xl relative h-[600px] w-full">
-      
+    <div ref={containerRef} className="flex flex-col bg-[#09090C] border border-white/[0.08] rounded-2xl overflow-hidden relative h-[600px] w-full">
       {/* Top Toolbar */}
-      <div className="flex items-center justify-between p-4 bg-white/[0.02] border-b border-white/5 backdrop-blur-xl absolute top-0 w-full z-50">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-[0_0_15px_rgba(6,182,212,0.5)]">
-            <Sparkles className="w-4 h-4 text-white" />
+      <div className="flex items-center justify-between px-4 py-3 bg-[#0E0E12]/90 border-b border-white/[0.07] backdrop-blur-xl absolute top-0 w-full z-50">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-[#6D7CFF]/15 border border-[#6D7CFF]/25 flex items-center justify-center shrink-0">
+            <Sparkles className="w-4 h-4 text-[#8491FF]" />
           </div>
-          <div>
-            <span className="text-[10px] font-black text-cyan-400 tracking-widest uppercase">Gamma View</span>
-            <h3 className="text-sm font-bold text-white leading-tight">{title}</h3>
+          <div className="min-w-0">
+            <span className="text-[11px] font-medium text-[#8491FF] block leading-tight">Presentation</span>
+            <h3 className="text-sm font-semibold text-[#F4F4F6] leading-tight truncate">{title}</h3>
           </div>
         </div>
-        
-        <div className="flex items-center gap-2">
-          <button 
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
             onClick={toggleFullScreen}
-            className="flex items-center justify-center bg-white/5 hover:bg-white/10 w-8 h-8 rounded-xl transition-all"
+            className="flex items-center justify-center bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] w-8 h-8 rounded-lg transition-colors"
             title="Full Screen"
+            aria-label="Toggle full screen"
           >
-            <Maximize className="w-3.5 h-3.5 text-white/70" />
+            <Maximize className="w-3.5 h-3.5 text-[#A1A1B5]" />
           </button>
-          <button 
+          <button
             onClick={() => window.print()}
-            className="flex items-center gap-2 bg-white/10 hover:bg-white/20 px-4 py-2 rounded-xl text-xs font-bold text-white uppercase tracking-wider transition-all"
+            className="flex items-center gap-1.5 bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] px-3 py-1.5 rounded-lg text-xs font-medium text-[#F4F4F6] transition-colors"
           >
-            <FileText className="w-3 h-3 text-red-400" />
+            <FileText className="w-3.5 h-3.5 text-[#A1A1B5]" />
             PDF
           </button>
-          <button 
-            onClick={handleDownloadPptx}
+          <button
+            onClick={() => { setExportError(null); handleDownloadPptx(); }}
             disabled={isExporting}
-            className="flex items-center gap-2 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 disabled:opacity-50 px-4 py-2 rounded-xl text-xs font-bold text-white uppercase tracking-wider transition-all shadow-md shadow-cyan-500/20"
+            className="flex items-center gap-1.5 bg-[#6D7CFF] hover:bg-[#8491FF] disabled:opacity-50 px-3 py-1.5 rounded-lg text-xs font-medium text-white transition-colors"
           >
-            <Download className={`w-3 h-3 ${isExporting ? 'animate-bounce' : ''}`} />
+            <Download className="w-3.5 h-3.5" />
             {isExporting ? 'Exporting...' : 'PPTX'}
           </button>
         </div>
       </div>
+
+      {exportError && (
+        <div className="absolute top-[60px] left-4 right-4 z-50 px-3.5 py-2 rounded-xl bg-red-500/15 border border-red-500/30 text-xs text-red-200 flex items-center justify-between gap-2 backdrop-blur-md">
+          <span className="flex items-center gap-1.5">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            {exportError}
+          </span>
+          <button onClick={() => setExportError(null)} aria-label="Dismiss error">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Vertical Infinite Scrolling Canvas */}
       <div 
@@ -332,7 +340,7 @@ export function SlideDeckViewer({ content, title }: SlideDeckViewerProps) {
               {card.layout === 'quote' && (
                 <div className="absolute inset-0 p-12 flex flex-col items-center justify-center text-center bg-gradient-to-b from-[#1e1b4b] to-[#0f172a]">
                   <Quote className="w-24 h-24 text-cyan-500/30 mb-8" />
-                  <h2 className="text-4xl lg:text-6xl font-serif italic text-white leading-tight max-w-4xl mx-auto drop-shadow-lg">"{card.title}"</h2>
+                  <h2 className="text-4xl lg:text-6xl font-serif italic text-white leading-tight max-w-4xl mx-auto drop-shadow-lg">&ldquo;{card.title}&rdquo;</h2>
                   {(card.subtitle || card.content) && (
                     <div className="mt-8 flex items-center gap-4">
                       <div className="w-12 h-[1px] bg-cyan-500" />
@@ -360,7 +368,7 @@ export function SlideDeckViewer({ content, title }: SlideDeckViewerProps) {
           <button 
             key={i}
             onClick={() => scrollToSlide(i)}
-            className={`w-2.5 h-2.5 rounded-full transition-all duration-300 mx-auto ${currentSlide === i ? 'bg-cyan-400 h-6 shadow-[0_0_10px_rgba(34,211,238,0.8)]' : 'bg-white/20 hover:bg-white/40'}`}
+            className={`w-2 rounded-full transition-all duration-300 mx-auto ${currentSlide === i ? 'bg-[#6D7CFF] h-5' : 'h-2 bg-white/20 hover:bg-white/40'}`}
           />
         ))}
         <button 
@@ -482,7 +490,7 @@ export function SlideDeckViewer({ content, title }: SlideDeckViewerProps) {
               {card.layout === 'quote' && (
                 <div className="absolute inset-0 p-12 flex flex-col items-center justify-center text-center bg-gradient-to-b from-[#1e1b4b] to-[#0f172a]">
                   <Quote className="w-20 h-20 text-cyan-500/30 mb-6" />
-                  <h2 className="text-4xl font-serif italic text-white leading-tight max-w-4xl mx-auto">"{card.title}"</h2>
+                  <h2 className="text-4xl font-serif italic text-white leading-tight max-w-4xl mx-auto">&ldquo;{card.title}&rdquo;</h2>
                   {(card.subtitle || card.content) && (
                     <div className="mt-8 flex items-center gap-4">
                       <div className="w-12 h-[1px] bg-cyan-500" />

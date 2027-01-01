@@ -16,21 +16,106 @@ import crypto from 'crypto';
 
 // ─── Redis Client ────────────────────────────────────────────────
 // Will use UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN from env
-let redis: Redis | null = null;
+type RedisLike = Pick<
+  Redis,
+  'get' | 'set' | 'del' | 'sadd' | 'smembers' | 'sismember' | 'srem' | 'incr' | 'expire' | 'ttl'
+>;
 
-function getRedis(): Redis {
-  if (!redis) {
-    // Vercel auto-deployment fallback as requested
-    const url = process.env.UPSTASH_REDIS_REST_URL || 'https://mature-fly-79170.upstash.io';
-    const token = process.env.UPSTASH_REDIS_REST_TOKEN || 'gQAAAAAAATVCAAIgcDIzMDYyM2ZhYzBiMjE0Y2FhYmQyNzAwNmVkNjk2MjdkNw';
-    
-    if (!url || !token) {
-      throw new Error(
-        'Upstash Redis not configured. Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN.'
-      );
+function createInMemoryRedis(): RedisLike {
+  const kvStore = new Map<string, string>();
+  const setStore = new Map<string, Set<string>>();
+  const expiryStore = new Map<string, number>();
+
+  const pruneIfExpired = (key: string) => {
+    const exp = expiryStore.get(key);
+    if (exp && Date.now() > exp) {
+      expiryStore.delete(key);
+      kvStore.delete(key);
+      setStore.delete(key);
     }
-    
-    redis = new Redis({ url, token });
+  };
+
+  return {
+    get: async (key: string) => {
+      pruneIfExpired(key);
+      return (kvStore.get(key) ?? null) as any;
+    },
+    set: async (key: string, value: any) => {
+      kvStore.set(key, typeof value === 'string' ? value : JSON.stringify(value));
+      return 'OK' as any;
+    },
+    del: async (key: string) => {
+      const existed = kvStore.delete(key) || setStore.delete(key);
+      expiryStore.delete(key);
+      return (existed ? 1 : 0) as any;
+    },
+    sadd: async (key: string, ...members: any[]) => {
+      pruneIfExpired(key);
+      let s = setStore.get(key);
+      if (!s) {
+        s = new Set<string>();
+        setStore.set(key, s);
+      }
+      let added = 0;
+      for (const m of members) {
+        const str = String(m);
+        if (!s.has(str)) {
+          s.add(str);
+          added++;
+        }
+      }
+      return added as any;
+    },
+    smembers: async (key: string) => {
+      pruneIfExpired(key);
+      return Array.from(setStore.get(key) ?? []) as any;
+    },
+    sismember: async (key: string, member: any) => {
+      pruneIfExpired(key);
+      return (setStore.get(key)?.has(String(member)) ? 1 : 0) as any;
+    },
+    srem: async (key: string, ...members: any[]) => {
+      pruneIfExpired(key);
+      const s = setStore.get(key);
+      if (!s) return 0 as any;
+      let removed = 0;
+      for (const m of members) {
+        if (s.delete(String(m))) removed++;
+      }
+      return removed as any;
+    },
+    incr: async (key: string) => {
+      pruneIfExpired(key);
+      const next = (parseInt(kvStore.get(key) || '0', 10) || 0) + 1;
+      kvStore.set(key, String(next));
+      return next as any;
+    },
+    expire: async (key: string, seconds: number) => {
+      expiryStore.set(key, Date.now() + seconds * 1000);
+      return 1 as any;
+    },
+    ttl: async (key: string) => {
+      pruneIfExpired(key);
+      const exp = expiryStore.get(key);
+      if (!exp) return -1 as any;
+      return Math.max(0, Math.ceil((exp - Date.now()) / 1000)) as any;
+    },
+  } as RedisLike;
+}
+
+let redis: RedisLike | null = null;
+
+function getRedis(): RedisLike {
+  if (!redis) {
+    const url = process.env.UPSTASH_REDIS_REST_URL;
+    const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+
+    if (url && token) {
+      redis = new Redis({ url, token });
+    } else {
+      console.warn('[AI Studio] Upstash Redis not configured — using in-memory store');
+      redis = createInMemoryRedis();
+    }
   }
   return redis;
 }

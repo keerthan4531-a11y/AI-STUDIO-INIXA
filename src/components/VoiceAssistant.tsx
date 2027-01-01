@@ -1,20 +1,20 @@
 "use client";
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Mic, MicOff, Volume2, VolumeX, Send, Loader2, X, Settings2, ChevronDown } from 'lucide-react';
-import { aiChat, getSelectedModel, AI_MODELS, AIModel } from '../api/aiEngine';
-
-// ═══════════════════════════════════════════════════════════════════
-// 🎙️ Voice Assistant — Talk to AI, hear it respond
-// ═══════════════════════════════════════════════════════════════════
-// Uses Web Speech API for speech recognition (browser built-in)
-// Uses TTS API route for natural speech output (via auto-scraped keys)
-// Supports Tamil, English, Hindi, and more languages
-// ═══════════════════════════════════════════════════════════════════
+import {
+  Mic,
+  Volume2,
+  VolumeX,
+  Loader2,
+  X,
+  Settings2,
+  AlertCircle,
+} from 'lucide-react';
+import { aiChat, getSelectedModel, type AIModel } from '../api/aiEngine';
 
 const VOICES = [
-  { id: 'nova', label: 'Nova', desc: 'Soft female voice (Supports Tamil)' },
-  { id: 'alloy', label: 'Alloy', desc: 'Neutral voice' },
+  { id: 'nova', label: 'Nova', desc: 'Soft female · Tamil & English' },
+  { id: 'alloy', label: 'Alloy', desc: 'Neutral & balanced' },
   { id: 'echo', label: 'Echo', desc: 'Warm male voice' },
 ];
 
@@ -36,11 +36,9 @@ interface VoiceMessage {
   timestamp: number;
 }
 
-// Global AudioContext to prevent hitting browser limits (which causes silent muting)
 let globalAudioCtx: AudioContext | null = null;
 
-
-export default function VoiceAssistant() {
+export default function VoiceAssistant({ currentModel: propModel }: { currentModel?: AIModel }) {
   const [messages, setMessages] = useState<VoiceMessage[]>([]);
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -51,13 +49,13 @@ export default function VoiceAssistant() {
   const [sttModel, setSttModel] = useState('browser');
   const [showSettings, setShowSettings] = useState(false);
   const [autoSpeak, setAutoSpeak] = useState(true);
-  const [customApiKey, setCustomApiKey] = useState('');
-  const [pollinationApiKey, setPollinationApiKey] = useState('');
   const [audioEnabled, setAudioEnabled] = useState(true);
   const [pulseIntensity, setPulseIntensity] = useState(0);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
   const recognitionRef = useRef<any>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const createdUrlsRef = useRef<string[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const animFrameRef = useRef<number>(0);
@@ -65,29 +63,237 @@ export default function VoiceAssistant() {
   const isProcessingRef = useRef(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<BlobPart[]>([]);
+  const messagesRef = useRef<VoiceMessage[]>([]);
+  const activeModel = propModel || getSelectedModel();
+  const activeModelRef = useRef<AIModel>(activeModel);
 
-  // Load custom API key on mount
   useEffect(() => {
-    const savedGemini = localStorage.getItem('gemini_tts_key');
-    if (savedGemini) setCustomApiKey(savedGemini);
-    
-    const savedPollination = localStorage.getItem('pollination_stt_key');
-    if (savedPollination) setPollinationApiKey(savedPollination);
-  }, []);
-
-  // Scroll to bottom on new message
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    messagesRef.current = messages;
   }, [messages]);
 
-  // Initialize Speech Recognition or MediaRecorder
+  useEffect(() => {
+    activeModelRef.current = activeModel;
+  }, [activeModel]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages.length, isProcessing]);
+
+  useEffect(() => {
+    const urls = createdUrlsRef.current;
+    return () => {
+      try {
+        recognitionRef.current?.abort();
+      } catch {}
+      audioRef.current?.pause();
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try {
+          mediaRecorderRef.current.stop();
+          mediaRecorderRef.current.stream.getTracks().forEach((t) => t.stop());
+        } catch {}
+      }
+      urls.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, []);
+
+  const showError = useCallback((msg: string) => {
+    setErrorBanner(msg);
+    setTimeout(() => {
+      setErrorBanner((prev) => (prev === msg ? null : prev));
+    }, 5500);
+  }, []);
+
+  const fallbackSpeak = useCallback(
+    (text: string) => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = selectedLang;
+        utterance.rate = 1.0;
+        utterance.onend = () => setIsSpeaking(false);
+        utterance.onerror = () => setIsSpeaking(false);
+        window.speechSynthesis.speak(utterance);
+      } else {
+        setIsSpeaking(false);
+      }
+    },
+    [selectedLang]
+  );
+
+  const speakText = useCallback(
+    async (text: string, msg: VoiceMessage) => {
+      setIsSpeaking(true);
+      try {
+        const res = await fetch('/api/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text,
+            voice: selectedVoice,
+            lang: selectedLang,
+          }),
+        });
+
+        if (!res.ok) {
+          setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+          fallbackSpeak(text);
+          return;
+        }
+
+        const audioBlob = await res.blob();
+        const audioUrl = URL.createObjectURL(audioBlob);
+        createdUrlsRef.current.push(audioUrl);
+
+        const msgWithAudio = { ...msg, audioUrl };
+        setMessages((prev) =>
+          prev.some((m) => m.id === msg.id)
+            ? prev.map((m) => (m.id === msg.id ? msgWithAudio : m))
+            : [...prev, msgWithAudio]
+        );
+
+        const audio = new Audio(audioUrl);
+        audioRef.current = audio;
+
+        audio.onended = () => {
+          setIsSpeaking(false);
+          setPulseIntensity(0);
+          if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+        };
+
+        audio.onerror = () => {
+          setIsSpeaking(false);
+          setPulseIntensity(0);
+          fallbackSpeak(text);
+        };
+
+        try {
+          if (!globalAudioCtx) {
+            const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+            if (Ctx) globalAudioCtx = new Ctx();
+          }
+          if (globalAudioCtx) {
+            if (globalAudioCtx.state === 'suspended') {
+              await globalAudioCtx.resume();
+            }
+            const source = globalAudioCtx.createMediaElementSource(audio);
+            const analyser = globalAudioCtx.createAnalyser();
+            analyser.fftSize = 128;
+            source.connect(analyser);
+            analyser.connect(globalAudioCtx.destination);
+            analyserRef.current = analyser;
+
+            const visualize = () => {
+              const dataArray = new Uint8Array(analyser.frequencyBinCount);
+              analyser.getByteFrequencyData(dataArray);
+              const avg = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
+              setPulseIntensity(avg / 255);
+              if (!audio.paused) {
+                animFrameRef.current = requestAnimationFrame(visualize);
+              }
+            };
+            audio.onplay = () => visualize();
+          }
+        } catch {
+          // Visualization optional
+        }
+
+        await audio.play();
+      } catch {
+        setIsSpeaking(false);
+        setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+        fallbackSpeak(text);
+      }
+    },
+    [selectedVoice, selectedLang, fallbackSpeak]
+  );
+
+  const handleSendMessage = useCallback(
+    async (text: string) => {
+      const cleaned = text.trim();
+      if (!cleaned || isProcessingRef.current) return;
+
+      isProcessingRef.current = true;
+      setIsProcessing(true);
+      setErrorBanner(null);
+
+      const userMsg: VoiceMessage = {
+        id: Date.now().toString(),
+        role: 'user',
+        text: cleaned,
+        timestamp: Date.now(),
+      };
+
+      const historySnapshot = [...messagesRef.current, userMsg];
+      setMessages(historySnapshot);
+
+      try {
+        const allMsgs = historySnapshot.map((m) => ({
+          role: m.role as 'user' | 'assistant',
+          content: m.text,
+        }));
+
+        const systemMsg = {
+          role: 'system' as const,
+          content:
+            'You are a friendly voice assistant. Keep replies concise (2-3 natural sentences max) since they are spoken aloud. Match the user language (Tamil, Tanglish, English, or Hindi) naturally.',
+        };
+
+        const result = await aiChat([systemMsg, ...allMsgs], undefined, activeModelRef.current);
+
+        const assistantMsg: VoiceMessage = {
+          id: (Date.now() + 1).toString(),
+          role: 'assistant',
+          text: result,
+          timestamp: Date.now(),
+        };
+
+        if (autoSpeak && audioEnabled) {
+          await speakText(result, assistantMsg);
+        } else {
+          setMessages((prev) => [...prev, assistantMsg]);
+        }
+      } catch (err: any) {
+        const errText = err?.message || 'Unable to process your request right now.';
+        showError(errText);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: (Date.now() + 1).toString(),
+            role: 'assistant',
+            text: `Unable to respond: ${errText}`,
+            timestamp: Date.now(),
+          },
+        ]);
+      } finally {
+        isProcessingRef.current = false;
+        setIsProcessing(false);
+      }
+    },
+    [autoSpeak, audioEnabled, speakText, showError]
+  );
+
+  const handleSendRef = useRef(handleSendMessage);
+  useEffect(() => {
+    handleSendRef.current = handleSendMessage;
+  }, [handleSendMessage]);
+
   const startListening = useCallback(async () => {
+    setErrorBanner(null);
     if (sttModel === 'browser') {
-      const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      const SpeechRecognition =
+        (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
       if (!SpeechRecognition) {
-        alert('Speech Recognition is not supported in your browser. Try Chrome.');
+        showError('Speech recognition is not supported in this browser. Try Chrome, Edge, or Safari.');
         return;
       }
+
+      try {
+        recognitionRef.current?.abort();
+      } catch {}
 
       const recognition = new SpeechRecognition();
       recognition.lang = selectedLang;
@@ -104,26 +310,32 @@ export default function VoiceAssistant() {
       };
 
       recognition.onerror = (event: any) => {
-        console.error('Speech recognition error:', event.error);
         setIsListening(false);
+        if (event.error !== 'no-speech' && event.error !== 'aborted') {
+          showError(`Microphone error: ${event.error}`);
+        }
       };
 
       recognition.onend = () => {
         setIsListening(false);
       };
 
-      recognitionRef.current = recognition;
-      transcriptRef.current = '';
-      setTranscript('');
-      recognition.start();
-      setIsListening(true);
+      try {
+        recognitionRef.current = recognition;
+        transcriptRef.current = '';
+        setTranscript('');
+        recognition.start();
+        setIsListening(true);
+      } catch {
+        setIsListening(false);
+        showError('Could not start speech recognition. Please try again.');
+      }
     } else {
-      // Use MediaRecorder for Universal/Whisper API proxy
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         const mediaRecorder = new MediaRecorder(stream);
         audioChunksRef.current = [];
-        
+
         mediaRecorder.ondataavailable = (event) => {
           if (event.data.size > 0) {
             audioChunksRef.current.push(event.data);
@@ -132,246 +344,79 @@ export default function VoiceAssistant() {
 
         mediaRecorder.start(100);
         mediaRecorderRef.current = mediaRecorder;
-        
         transcriptRef.current = '';
-        setTranscript('🎤 Recording...');
+        setTranscript('Recording audio...');
         setIsListening(true);
-      } catch (err) {
-        console.error('Error accessing microphone:', err);
-        alert('Could not access microphone.');
+      } catch {
+        showError('Microphone access was denied or unavailable.');
       }
     }
-  }, [selectedLang, sttModel]);
+  }, [selectedLang, sttModel, showError]);
 
   const stopListening = useCallback(() => {
     setIsListening(false);
 
     if (sttModel === 'browser') {
-      recognitionRef.current?.stop();
+      try {
+        recognitionRef.current?.stop();
+      } catch {}
       const textToSend = transcriptRef.current.trim();
       if (textToSend && !isProcessingRef.current) {
-        handleSendMessage(textToSend);
+        handleSendRef.current(textToSend);
       }
       transcriptRef.current = '';
       setTranscript('');
     } else {
-      // Process MediaRecorder audio for Pollinations
       const mediaRecorder = mediaRecorderRef.current;
       if (mediaRecorder && mediaRecorder.state !== 'inactive') {
         mediaRecorder.onstop = async () => {
           const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-          mediaRecorder.stream.getTracks().forEach(track => track.stop());
-          
-          setTranscript('⏳ Transcribing...');
+          mediaRecorder.stream.getTracks().forEach((track) => track.stop());
+
+          setTranscript('Transcribing...');
           setIsProcessing(true);
-          
+
           try {
             const formData = new FormData();
             formData.append('file', audioBlob, 'audio.webm');
             formData.append('model', 'whisper-large-v3-turbo');
-            
-            const res = await fetch(`/api/transcribe`, {
+
+            const res = await fetch('/api/transcribe', {
               method: 'POST',
-              body: formData
+              body: formData,
             });
-            
+
             if (!res.ok) throw new Error('Transcription failed');
             const data = await res.json();
-            
+
             setTranscript('');
             setIsProcessing(false);
-            
+
             const textToSend = data.text?.trim() || '';
             if (textToSend && !isProcessingRef.current) {
-              handleSendMessage(textToSend);
+              handleSendRef.current(textToSend);
             }
-          } catch (err) {
-            console.error('Pollinations STT error:', err);
-            setTranscript('❌ Transcription failed');
-            setTimeout(() => setTranscript(''), 2000);
+          } catch {
+            showError('Audio transcription failed. Try Browser Built-in mode.');
+            setTranscript('');
             setIsProcessing(false);
           }
         };
         mediaRecorder.stop();
       }
     }
-  }, [sttModel]);
+  }, [sttModel, showError]);
 
-  // Send message to AI
-  const handleSendMessage = async (text: string) => {
-    if (!text.trim() || isProcessingRef.current) return;
-    
-    isProcessingRef.current = true;
-    setIsProcessing(true);
-    
-    const userMsg: VoiceMessage = {
-      id: Date.now().toString(),
-      role: 'user',
-      text: text.trim(),
-      timestamp: Date.now(),
-    };
-    
-    setMessages(prev => [...prev, userMsg]);
-    setIsProcessing(true);
-
-    try {
-      // Build conversation history for context
-      const allMsgs = [...messages, userMsg].map(m => ({
-        role: m.role as 'user' | 'assistant',
-        content: m.text,
-      }));
-
-      // Add system prompt for voice assistant behavior
-      const systemMsg = {
-        role: 'system' as const,
-        content: `You are a friendly voice assistant, similar to Gemini Live. Keep responses concise (2-3 sentences max) since they will be spoken aloud. ALWAYS speak in natural, conversational Tamil (Tamil script or Tanglish, but Tamil script is preferred) by default, like a native speaker. Be friendly, energetic, and engaging.`
-      };
-
-      const result = await aiChat([systemMsg, ...allMsgs]);
-
-      const assistantMsg: VoiceMessage = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        text: result,
-        timestamp: Date.now(),
-      };
-
-      // Auto-speak the response (syncs display with audio playback)
-      if (autoSpeak && audioEnabled) {
-        await speakText(result, assistantMsg);
-      } else {
-        setMessages(prev => [...prev, assistantMsg]);
-      }
-    } catch (error) {
-      console.warn('Voice chat error:', error);
-      const errorMsg: VoiceMessage = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        text: '❌ Sorry, I had trouble processing that. Please try again.',
-        timestamp: Date.now(),
-      };
-      setMessages(prev => [...prev, errorMsg]);
-    } finally {
-      isProcessingRef.current = false;
-      setIsProcessing(false);
-    }
-  };
-
-  // Text-to-Speech using auto-scraped TTS API
-  const speakText = async (text: string, msg: VoiceMessage) => {
-    setIsSpeaking(true);
-    try {
-      const res = await fetch('/api/tts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text,
-          voice: selectedVoice,
-          lang: selectedLang
-        }),
-      });
-
-      if (!res.ok) {
-        console.warn('TTS proxy failed:', res.status, '- Falling back to browser TTS');
-        // Add message without audio so it's not lost
-        setMessages(prev => {
-          if (!prev.find(m => m.id === msg.id)) {
-            return [...prev, msg];
-          }
-          return prev;
-        });
-        // Fallback to browser TTS
-        fallbackSpeak(text);
-        return;
-      }
-
-      const audioBlob = await res.blob();
-      const audioUrl = URL.createObjectURL(audioBlob);
-      
-      // Add message to chat only when audio is ready to play (synchronized)
-      const msgWithAudio = { ...msg, audioUrl };
-      setMessages(prev => {
-        if (!prev.find(m => m.id === msg.id)) {
-          return [...prev, msgWithAudio];
-        }
-        return prev.map(m => m.id === msg.id ? msgWithAudio : m);
-      });
-
-      // Play audio
-      const audio = new Audio(audioUrl);
-      audioRef.current = audio;
-      
-      audio.onended = () => {
-        setIsSpeaking(false);
-        setPulseIntensity(0);
-      };
-      
-      audio.onerror = () => {
-        setIsSpeaking(false);
-        setPulseIntensity(0);
-        fallbackSpeak(text);
-      };
-
-      // Audio visualization
-      try {
-        if (!globalAudioCtx) {
-          globalAudioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-        }
-        if (globalAudioCtx.state === 'suspended') {
-          await globalAudioCtx.resume();
-        }
-        const source = globalAudioCtx.createMediaElementSource(audio);
-        const analyser = globalAudioCtx.createAnalyser();
-        analyser.fftSize = 256;
-        source.connect(analyser);
-        analyser.connect(globalAudioCtx.destination);
-        analyserRef.current = analyser;
-
-        const visualize = () => {
-          const dataArray = new Uint8Array(analyser.frequencyBinCount);
-          analyser.getByteFrequencyData(dataArray);
-          const avg = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
-          setPulseIntensity(avg / 255);
-          if (!audio.paused) {
-            animFrameRef.current = requestAnimationFrame(visualize);
-          }
-        };
-        audio.onplay = () => visualize();
-      } catch (e) {
-        // AudioContext may fail in some environments
-      }
-
-      await audio.play();
-    } catch (e) {
-      console.warn('TTS error:', e);
-      setIsSpeaking(false);
-      fallbackSpeak(text);
-    }
-  };
-
-  // Browser fallback TTS
-  const fallbackSpeak = (text: string) => {
-    if ('speechSynthesis' in window) {
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = selectedLang;
-      utterance.rate = 1.0;
-      utterance.onend = () => setIsSpeaking(false);
-      window.speechSynthesis.speak(utterance);
-    } else {
-      setIsSpeaking(false);
-    }
-  };
-
-  // Stop speaking
   const stopSpeaking = () => {
     audioRef.current?.pause();
-    window.speechSynthesis?.cancel();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
     setIsSpeaking(false);
     setPulseIntensity(0);
     if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
   };
 
-  // Replay audio for a message
   const replayAudio = async (msg: VoiceMessage) => {
     if (msg.audioUrl) {
       stopSpeaking();
@@ -379,99 +424,102 @@ export default function VoiceAssistant() {
       audioRef.current = audio;
       audio.onended = () => setIsSpeaking(false);
       setIsSpeaking(true);
-      await audio.play();
+      await audio.play().catch(() => fallbackSpeak(msg.text));
     } else {
       await speakText(msg.text, msg);
     }
   };
 
-  const currentModel = getSelectedModel();
-
   return (
-    <div className="flex flex-col h-full bg-gradient-to-b from-[#0a0b12] to-[#0f1018] overflow-hidden">
+    <div className="flex flex-col h-full overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-white/5">
+      <div className="shrink-0 flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-white/[0.065] bg-[#09090C]/80 backdrop-blur-xl">
         <div className="flex items-center gap-3">
-          <div className="relative">
-            <div 
-              className="w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-700 flex items-center justify-center shadow-xl shadow-violet-500/20"
-              style={{
-                transform: `scale(${1 + pulseIntensity * 0.15})`,
-                transition: 'transform 0.1s ease'
-              }}
-            >
-              <Mic className="w-6 h-6 text-white" />
-            </div>
-            {isSpeaking && (
-              <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-green-500 border-2 border-[#0a0b12] animate-pulse" />
-            )}
+          <div className="w-9 h-9 rounded-xl bg-[#6D7CFF]/12 border border-[#6D7CFF]/25 flex items-center justify-center shrink-0">
+            <Mic className="w-4 h-4 text-[#A5B0FF]" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-white">Voice Assistant</h2>
-            <p className="text-[11px] text-white/30 font-medium">
-              {currentModel.label} • {VOICES.find(v => v.id === selectedVoice)?.label} voice
+            <h1 className="text-[15px] font-semibold text-[#F4F4F6] tracking-tight">
+              Voice Studio
+            </h1>
+            <p className="text-[12px] text-[#6E6E82]">
+              {activeModel.label.split(' (')[0]}
+              <span className="mx-1.5" aria-hidden="true">·</span>
+              {VOICES.find((v) => v.id === selectedVoice)?.label} voice
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button
-            onClick={() => setAudioEnabled(!audioEnabled)}
-            className={`p-2.5 rounded-xl transition-all ${audioEnabled ? 'text-violet-400 bg-violet-500/10' : 'text-white/30 bg-white/5'}`}
+            type="button"
+            onClick={() => setAudioEnabled((v) => !v)}
+            aria-label={audioEnabled ? 'Mute voice output' : 'Enable voice output'}
+            className={`w-9 h-9 rounded-lg border flex items-center justify-center transition-colors ${
+              audioEnabled
+                ? 'bg-[#6D7CFF]/12 border-[#6D7CFF]/25 text-[#A5B0FF]'
+                : 'bg-[#15151B] border-white/[0.08] text-[#6E6E82]'
+            }`}
           >
             {audioEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
           </button>
           <button
-            onClick={() => setShowSettings(!showSettings)}
-            className={`p-2.5 rounded-xl transition-all ${showSettings ? 'text-violet-400 bg-violet-500/10' : 'text-white/30 bg-white/5 hover:text-white'}`}
+            type="button"
+            onClick={() => setShowSettings((v) => !v)}
+            aria-label="Voice settings"
+            className={`w-9 h-9 rounded-lg border flex items-center justify-center transition-colors ${
+              showSettings
+                ? 'bg-[#6D7CFF]/12 border-[#6D7CFF]/25 text-[#A5B0FF]'
+                : 'bg-[#15151B] border-white/[0.08] text-[#A1A1B5] hover:text-[#F4F4F6]'
+            }`}
           >
             <Settings2 className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      {/* Settings Panel */}
+      {/* Settings Drawer */}
       <AnimatePresence>
         {showSettings && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            className="border-b border-white/5 overflow-hidden"
+            className="shrink-0 border-b border-white/[0.065] bg-[#0E0E12] overflow-hidden"
           >
-            <div className="p-4 space-y-4">
-              {/* Voice Selection */}
-              <div>
-                <p className="text-[10px] font-black text-white/30 uppercase tracking-widest mb-2">AI Voice</p>
-                <div className="grid grid-cols-3 gap-2">
-                  {VOICES.map(voice => (
+            <div className="max-w-4xl mx-auto p-4 sm:p-5 grid grid-cols-1 md:grid-cols-3 gap-5">
+              <div className="space-y-2">
+                <p className="text-[12px] font-medium text-[#A1A1B5]">Voice</p>
+                <div className="space-y-1.5">
+                  {VOICES.map((voice) => (
                     <button
                       key={voice.id}
+                      type="button"
                       onClick={() => setSelectedVoice(voice.id)}
-                      className={`p-2.5 rounded-xl text-left transition-all ${
+                      className={`w-full px-3 py-2 rounded-lg text-left border transition-colors ${
                         selectedVoice === voice.id
-                          ? 'bg-violet-500/20 border border-violet-500/30 text-violet-300'
-                          : 'bg-white/5 border border-transparent text-white/50 hover:bg-white/10 hover:text-white'
+                          ? 'bg-[#6D7CFF]/15 border-[#6D7CFF]/35 text-[#F4F4F6]'
+                          : 'bg-[#15151B] border-white/[0.06] text-[#C8C8DA] hover:border-white/[0.14]'
                       }`}
                     >
-                      <p className="text-[12px] font-bold">{voice.label}</p>
-                      <p className="text-[9px] opacity-60">{voice.desc}</p>
+                      <div className="text-[13px] font-medium">{voice.label}</div>
+                      <div className="text-[11px] text-[#6E6E82]">{voice.desc}</div>
                     </button>
                   ))}
                 </div>
               </div>
 
-              {/* Language Selection */}
-              <div>
-                <p className="text-[10px] font-black text-white/30 uppercase tracking-widest mb-2">Speech Language</p>
-                <div className="grid grid-cols-2 gap-2">
-                  {LANGUAGES.map(lang => (
+              <div className="space-y-2">
+                <p className="text-[12px] font-medium text-[#A1A1B5]">Language</p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {LANGUAGES.map((lang) => (
                     <button
                       key={lang.code}
+                      type="button"
                       onClick={() => setSelectedLang(lang.code)}
-                      className={`p-2 rounded-xl text-[12px] font-medium transition-all ${
+                      className={`px-2.5 py-2 rounded-lg text-[12px] font-medium border transition-colors text-left truncate ${
                         selectedLang === lang.code
-                          ? 'bg-indigo-500/20 border border-indigo-500/30 text-indigo-300'
-                          : 'bg-white/5 border border-transparent text-white/50 hover:text-white'
+                          ? 'bg-[#6D7CFF]/15 border-[#6D7CFF]/35 text-[#F4F4F6]'
+                          : 'bg-[#15151B] border-white/[0.06] text-[#C8C8DA] hover:border-white/[0.14]'
                       }`}
                     >
                       {lang.label}
@@ -480,94 +528,100 @@ export default function VoiceAssistant() {
                 </div>
               </div>
 
-              {/* STT Model Selection */}
-              <div>
-                <p className="text-[10px] font-black text-white/30 uppercase tracking-widest mb-2">Speech Recognition Engine</p>
-                <div className="grid grid-cols-1 gap-2">
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <p className="text-[12px] font-medium text-[#A1A1B5]">Speech recognition</p>
                   {[
-                    { id: 'browser', label: 'Browser Built-in (Live Text)' },
-                    { id: 'universal-2', label: 'Pollinations Universal-2 (High Accuracy)' },
-                    { id: 'whisper', label: 'Pollinations Whisper (Multilingual)' }
-                  ].map(stt => (
+                    { id: 'browser', label: 'Browser Built-in' },
+                    { id: 'whisper', label: 'Server Whisper' },
+                  ].map((stt) => (
                     <button
                       key={stt.id}
+                      type="button"
                       onClick={() => setSttModel(stt.id)}
-                      className={`p-2 rounded-xl text-[12px] font-medium text-left transition-all ${
+                      className={`w-full px-3 py-2 rounded-lg text-[12.5px] font-medium border text-left transition-colors ${
                         sttModel === stt.id
-                          ? 'bg-violet-500/20 border border-violet-500/30 text-violet-300'
-                          : 'bg-white/5 border border-transparent text-white/50 hover:text-white hover:bg-white/10'
+                          ? 'bg-[#6D7CFF]/15 border-[#6D7CFF]/35 text-[#F4F4F6]'
+                          : 'bg-[#15151B] border-white/[0.06] text-[#C8C8DA] hover:border-white/[0.14]'
                       }`}
                     >
                       {stt.label}
                     </button>
                   ))}
                 </div>
-              </div>
 
-              {/* Auto-speak toggle */}
-              <div className="flex items-center justify-between">
-                <span className="text-[12px] text-white/50">Auto-speak responses</span>
-                <button
-                  onClick={() => setAutoSpeak(!autoSpeak)}
-                  className={`w-10 h-5 rounded-full transition-all relative ${autoSpeak ? 'bg-violet-600' : 'bg-white/10'}`}
-                >
-                  <div className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${autoSpeak ? 'left-5.5 translate-x-0.5' : 'left-0.5'}`} />
-                </button>
-              </div>
-
-              {/* Custom API Key */}
-              <div>
-                <p className="text-[10px] font-black text-white/30 uppercase tracking-widest mb-2">Gemini API Key (For TTS)</p>
-                <input
-                  type="password"
-                  value={customApiKey}
-                  onChange={(e) => {
-                    setCustomApiKey(e.target.value);
-                    localStorage.setItem('gemini_tts_key', e.target.value);
-                  }}
-                  placeholder="Paste your Gemini API key here..."
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-[12px] text-white placeholder:text-white/20 focus:outline-none focus:border-violet-500/50 transition-all mb-3"
-                />
-
-                <p className="text-[10px] font-black text-white/30 uppercase tracking-widest mb-2">Pollinations API Key (For Whisper/U2)</p>
-                <input
-                  type="password"
-                  value={pollinationApiKey}
-                  onChange={(e) => {
-                    setPollinationApiKey(e.target.value);
-                    localStorage.setItem('pollination_stt_key', e.target.value);
-                  }}
-                  placeholder="Get key from enter.pollinations.ai..."
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-[12px] text-white placeholder:text-white/20 focus:outline-none focus:border-violet-500/50 transition-all"
-                />
+                <div className="flex items-center justify-between pt-2 border-t border-white/[0.06]">
+                  <span className="text-[13px] text-[#C8C8DA]">Auto-speak replies</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={autoSpeak}
+                    onClick={() => setAutoSpeak((v) => !v)}
+                    className={`w-10 h-5 rounded-full transition-colors relative ${
+                      autoSpeak ? 'bg-[#6D7CFF]' : 'bg-white/[0.12]'
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                        autoSpeak ? 'translate-x-5' : 'translate-x-0.5'
+                      }`}
+                    />
+                  </button>
+                </div>
               </div>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 hide-scrollbar">
-        {messages.length === 0 && (
-          <div className="flex flex-col items-center justify-center h-full text-center px-8">
-            <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-violet-600/20 to-indigo-700/20 flex items-center justify-center mb-6 border border-violet-500/10">
-              <Mic className="w-10 h-10 text-violet-400" />
+      {/* Error banner */}
+      <AnimatePresence>
+        {errorBanner && (
+          <motion.div
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            className="mx-4 sm:mx-6 mt-3 flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-[#FB7185]/12 border border-[#FB7185]/30 text-[#FECDD3] text-[12.5px]"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertCircle className="w-4 h-4 text-[#FB7185] shrink-0" />
+              <span className="truncate">{errorBanner}</span>
             </div>
-            <h3 className="text-xl font-bold text-white mb-2">Hey! I&apos;m your Voice Assistant</h3>
-            <p className="text-[13px] text-white/40 max-w-sm leading-relaxed">
-              Tap the mic button to talk to me, or type a message below. 
-              I can speak Tamil, English, Hindi and more! 🎙️
+            <button
+              type="button"
+              onClick={() => setErrorBanner(null)}
+              aria-label="Dismiss error"
+              className="p-1 text-[#FB7185] hover:text-white"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Messages */}
+      <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 space-y-4 hide-scrollbar max-w-3xl w-full mx-auto">
+        {messages.length === 0 && (
+          <div className="flex flex-col items-center justify-center h-full text-center px-4 py-8">
+            <h2 className="text-[clamp(1.6rem,3.2vw,2.2rem)] font-semibold tracking-[-0.025em] text-gradient-landing [text-wrap:balance]">
+              Speak naturally in any language
+            </h2>
+            <p className="text-[14px] text-[#A1A1B5] max-w-sm mt-2 leading-relaxed">
+              Hold the orb below to talk, or tap a starter phrase in Tamil or English.
             </p>
             <div className="flex flex-wrap gap-2 mt-6 justify-center">
-              {['Tell me a joke', 'What\'s AI?', 'என் பெயர் என்ன?', 'Hello!'].map(suggestion => (
-                <button
-                  key={suggestion}
-                  onClick={() => handleSendMessage(suggestion)}
-                  className="px-4 py-2 rounded-full bg-white/5 text-white/40 text-[12px] font-medium border border-white/5 hover:bg-white/10 hover:text-white transition-all"
-                >
-                  {suggestion}
-                </button>
-              ))}
+              {['Hello!', 'Tell me a fun fact', 'எப்படி இருக்கீங்க?', 'Explain AI simply'].map(
+                (suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    onClick={() => handleSendMessage(suggestion)}
+                    className="px-3.5 py-2 rounded-lg surface-glass hover:border-[#6D7CFF]/35 text-[#E2E2EC] text-[13px] transition-colors"
+                  >
+                    {suggestion}
+                  </button>
+                )
+              )}
             </div>
           </div>
         )}
@@ -575,30 +629,34 @@ export default function VoiceAssistant() {
         {messages.map((msg) => (
           <motion.div
             key={msg.id}
-            initial={{ opacity: 0, y: 10 }}
+            initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
           >
-            <div className={`max-w-[80%] ${msg.role === 'user' ? 'order-1' : ''}`}>
+            <div className="max-w-[82%]">
               <div
                 className={`px-4 py-3 rounded-2xl text-[14px] leading-relaxed ${
                   msg.role === 'user'
-                    ? 'bg-violet-600 text-white rounded-br-md'
-                    : 'bg-white/5 text-white/80 border border-white/5 rounded-bl-md'
+                    ? 'bg-[#6D7CFF] text-[#09090C] font-medium rounded-br-md'
+                    : 'surface-glass text-[#E2E2EC] rounded-bl-md'
                 }`}
               >
                 {msg.text}
               </div>
-              <div className="flex items-center gap-2 mt-1 px-1">
-                <span className="text-[10px] text-white/20">
-                  {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              <div className="flex items-center gap-2.5 mt-1.5 px-1 text-[11.5px] text-[#6E6E82] tabular-nums">
+                <span>
+                  {new Date(msg.timestamp).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
                 </span>
                 {msg.role === 'assistant' && audioEnabled && (
                   <button
+                    type="button"
                     onClick={() => replayAudio(msg)}
-                    className="text-[10px] text-violet-400/50 hover:text-violet-400 transition-colors flex items-center gap-1"
+                    className="text-[#A5B0FF] hover:text-white transition-colors flex items-center gap-1"
                   >
-                    <Volume2 className="w-3 h-3" /> Play
+                    <Volume2 className="w-3 h-3" /> Replay
                   </button>
                 )}
               </div>
@@ -607,60 +665,41 @@ export default function VoiceAssistant() {
         ))}
 
         {isProcessing && (
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="flex justify-start"
-          >
-            <div className="px-4 py-3 rounded-2xl bg-white/5 border border-white/5 rounded-bl-md flex items-center gap-2">
-              <Loader2 className="w-4 h-4 text-violet-400 animate-spin" />
-              <span className="text-[13px] text-white/40">Thinking...</span>
+          <div className="flex justify-start">
+            <div className="surface-glass px-4 py-3 rounded-2xl rounded-bl-md flex items-center gap-2 text-[13.5px] text-[#A1A1B5]">
+              <Loader2 className="w-4 h-4 text-[#8491FF] animate-spin" />
+              <span>Thinking...</span>
             </div>
-          </motion.div>
+          </div>
         )}
-
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Bottom Controls - Push-to-Talk UI */}
-      <div className="flex flex-col items-center justify-center pb-8 pt-4">
-        {/* Live Transcript Display */}
-        <div className="h-20 flex flex-col items-center justify-end mb-8 px-8 w-full">
-          <AnimatePresence mode="popLayout">
-            {transcript && (
-              <motion.div
-                initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                className="text-center w-full"
-              >
-                <p className="text-xl md:text-3xl font-medium text-white tracking-wide drop-shadow-md leading-relaxed">
-                  {transcript}
-                </p>
-                <div className="flex justify-center gap-1.5 mt-3">
-                  <span className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-bounce" style={{ animationDelay: '0ms' }} />
-                  <span className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-bounce" style={{ animationDelay: '150ms' }} />
-                  <span className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-bounce" style={{ animationDelay: '300ms' }} />
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+      {/* Voice Orb Dock */}
+      <div className="shrink-0 flex flex-col items-center justify-center pb-8 pt-3 px-4 relative border-t border-white/[0.06] bg-[#09090C]/80 backdrop-blur-xl">
+        <div className="min-h-[32px] mb-4 text-center max-w-xl w-full">
+          {transcript && (
+            <p className="text-[15px] sm:text-[17px] font-medium text-[#F4F4F6] truncate">
+              {transcript}
+            </p>
+          )}
         </div>
 
-        {/* Center Mic Button */}
-        <div className="relative flex items-center justify-center mt-4">
-          {/* Pulsing background rings when listening */}
-          {isListening && (
-            <>
-              <div className="absolute inset-0 w-28 h-28 rounded-full bg-violet-500/20 animate-ping" style={{ animationDuration: '2s' }} />
-              <div className="absolute inset-0 w-28 h-28 rounded-full bg-violet-500/30 animate-ping" style={{ animationDuration: '1.5s', animationDelay: '0.2s' }} />
-            </>
+        <div className="relative flex items-center justify-center">
+          {(isListening || isSpeaking) && (
+            <div
+              className="absolute rounded-full bg-[#6D7CFF]/20 blur-xl pointer-events-none transition-transform duration-100"
+              style={{
+                width: '132px',
+                height: '132px',
+                transform: `scale(${1 + pulseIntensity * 0.45})`,
+              }}
+            />
           )}
 
-          {/* Main Button */}
           <button
+            type="button"
             onPointerDown={(e) => {
-              // Prevent default to keep button pressed
               e.preventDefault();
               if (!isProcessing && !isListening) startListening();
             }}
@@ -674,39 +713,45 @@ export default function VoiceAssistant() {
             }}
             onContextMenu={(e) => e.preventDefault()}
             disabled={isProcessing}
-            className={`relative z-10 w-24 h-24 md:w-28 md:h-28 rounded-full flex items-center justify-center transition-all duration-300 shadow-2xl touch-none ${
-              isProcessing 
-                ? 'bg-white/10 opacity-50 cursor-not-allowed scale-95'
+            aria-label={isListening ? 'Release to send' : 'Hold to speak'}
+            className={`relative z-10 w-20 h-20 sm:w-24 sm:h-24 rounded-full flex items-center justify-center transition-all duration-150 touch-none border ${
+              isProcessing
+                ? 'bg-[#15151B] border-white/[0.1] opacity-60 cursor-not-allowed'
                 : isListening
-                  ? 'bg-gradient-to-br from-violet-500 to-fuchsia-600 scale-110 shadow-violet-500/50'
-                  : 'bg-gradient-to-br from-violet-600 to-indigo-700 hover:scale-105 hover:shadow-violet-500/40'
+                  ? 'bg-[#6D7CFF] border-[#A5B0FF] scale-105 shadow-[0_0_40px_rgba(109,124,255,0.55)]'
+                  : 'bg-[#6D7CFF]/18 hover:bg-[#6D7CFF]/28 border-[#6D7CFF]/45 shadow-[0_12px_32px_-12px_rgba(109,124,255,0.5)]'
             }`}
+            style={{
+              transform: isSpeaking ? `scale(${1 + pulseIntensity * 0.14})` : undefined,
+            }}
           >
             {isProcessing ? (
-              <Loader2 className="w-10 h-10 text-white/50 animate-spin" />
-            ) : isListening ? (
-              <Mic className="w-12 h-12 text-white animate-pulse" />
+              <Loader2 className="w-8 h-8 text-[#A1A1B5] animate-spin" />
             ) : (
-              <Mic className="w-10 h-10 text-white" />
+              <Mic className={`w-8 h-8 ${isListening ? 'text-[#09090C]' : 'text-[#E2E5FF]'}`} />
             )}
           </button>
         </div>
-        
-        <p className={`mt-8 text-sm md:text-base font-medium transition-opacity ${isListening ? 'text-violet-400 drop-shadow-md' : 'text-white/40'}`}>
-          {isProcessing ? 'Thinking...' : isListening ? 'Listening... release to send' : 'Hold to speak'}
+
+        <p className="mt-4 text-[13px] text-[#A1A1B5]">
+          {isProcessing
+            ? 'Generating reply...'
+            : isListening
+              ? 'Listening — release to send'
+              : isSpeaking
+                ? 'Speaking...'
+                : 'Hold to speak'}
         </p>
 
-        {/* Stop speaking button */}
         {isSpeaking && (
-          <motion.button
-            initial={{ scale: 0, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
+          <button
             type="button"
             onClick={stopSpeaking}
-            className="absolute bottom-8 right-8 p-4 rounded-full bg-orange-500/20 text-orange-400 hover:bg-orange-500/30 transition-all shadow-lg border border-orange-500/30"
+            aria-label="Stop speaking"
+            className="absolute right-6 bottom-8 h-10 px-3.5 rounded-lg bg-[#FB7185]/15 hover:bg-[#FB7185]/25 border border-[#FB7185]/35 text-[#FECDD3] text-[12.5px] font-medium flex items-center gap-1.5 transition-colors"
           >
-            <X className="w-6 h-6" />
-          </motion.button>
+            <X className="w-4 h-4" /> Stop
+          </button>
         )}
       </div>
     </div>

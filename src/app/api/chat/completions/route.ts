@@ -156,15 +156,34 @@ export async function POST(req: Request) {
 
     // 2. CORS / Origin Check
     const origin = req.headers.get("origin") || req.headers.get("referer") || "";
-    const allowedOrigins = [
+    const requestHost = (req.headers.get("x-forwarded-host") || req.headers.get("host") || "")
+      .split(",")[0]
+      .trim()
+      .split(":")[0]
+      .toLowerCase();
+    const allowedDomains = [
       "localhost",
       "127.0.0.1",
       "ai-studio-inixa.vercel.app",
       "inixa.vercel.app",
       "vercel.app",
+      "run.app",
+      "aistudio.google.com",
     ];
 
-    const isOriginAllowed = !origin || allowedOrigins.some((allowed) => origin.includes(allowed));
+    let isOriginAllowed = !origin;
+    if (origin) {
+      try {
+        const originHostname = new URL(origin).hostname.toLowerCase();
+        isOriginAllowed =
+          (!!requestHost && originHostname === requestHost) ||
+          allowedDomains.some(
+            (domain) => originHostname === domain || originHostname.endsWith(`.${domain}`)
+          );
+      } catch {
+        isOriginAllowed = false;
+      }
+    }
     let authHeader = req.headers.get("authorization");
     const SERVER_SECRET = process.env.INIXA_PROXY_SECRET;
 
@@ -2164,31 +2183,6 @@ export async function POST(req: Request) {
           })
         });
 
-        // Step 3: If 428 is ever encountered, retry once with another fresh session
-        if (proxyResponse.status === 428) {
-          console.warn('[OxAlpha Route] Got 428 turnstile_required, resetting with fresh session retry...');
-          const retryInit = await fetch('https://oxalpha.com/chat', { headers: oxHeaders, cache: 'no-store' });
-          const retryHtml = await retryInit.text();
-          const retryCsrf = (retryHtml.match(/<meta name="csrf-token" content="([^"]+)"/) || [])[1] || '';
-          const retrySetCookies = typeof (retryInit.headers as any).getSetCookie === 'function'
-            ? (retryInit.headers as any).getSetCookie()
-            : (retryInit.headers.get('set-cookie') || '').split(/,(?=[^;]+=[^;]+)/);
-          const retryCookies = retrySetCookies.map((c: string) => c.split(';')[0].trim()).filter(Boolean).join('; ');
-
-          proxyResponse = await fetch('https://oxalpha.com/api/chat', {
-            method: 'POST',
-            headers: {
-              ...oxHeaders,
-              'Content-Type': 'application/json',
-              'X-CSRF-TOKEN': retryCsrf,
-              'Cookie': retryCookies
-            },
-            body: JSON.stringify({
-              model: 'z-ai/glm-5.3-flash',
-              messages: cleanMessages
-            })
-          });
-        }
       } catch (e: any) {
         console.error(`[OxAlpha Route] Direct OxAlpha connection failed: ${e.message}`);
         return NextResponse.json(
@@ -2200,8 +2194,12 @@ export async function POST(req: Request) {
       if (!proxyResponse.ok) {
         const oxErr = await proxyResponse.text();
         console.error(`[OxAlpha Route] OxAlpha HTTP ${proxyResponse.status}:`, oxErr);
+        const isTurnstile = proxyResponse.status === 428 && oxErr.includes('turnstile_required');
+        const friendlyReply = isTurnstile
+          ? '⚠️ Ox Alpha reached its 2-message unverified limit on this server IP (verification required by oxalpha.com). Please switch to another model (e.g., Space Bunny Alpha, GPT-6 Luna, Claude Sonnet 4.5, or DeepSeek V4 Flash) or verify directly on oxalpha.com/chat.'
+          : `⚠️ OxAlpha Error (GLM 5.3) [HTTP ${proxyResponse.status}]: ${oxErr.slice(0, 300)}`;
         return NextResponse.json(
-          { error: `OxAlpha HTTP ${proxyResponse.status}: ${oxErr}`, reply: `⚠️ OxAlpha Error (GLM 5.3) [HTTP ${proxyResponse.status}]: ${oxErr.slice(0, 300)}` },
+          { error: isTurnstile ? 'Ox Alpha requires verification after 2 messages on this IP.' : `OxAlpha HTTP ${proxyResponse.status}: ${oxErr}`, reply: friendlyReply },
           { status: proxyResponse.status, headers: { 'X-RateLimit-Limit': String(maxRequests), 'X-RateLimit-Remaining': String(remaining), 'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)) } }
         );
       }

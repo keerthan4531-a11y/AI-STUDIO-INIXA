@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Search, Globe, Sparkles, Upload, Link as LinkIcon, Video, Cloud, Clipboard, ArrowLeft, Plus } from 'lucide-react';
+import { X, Search, Sparkles, Upload, Link as LinkIcon, Video, Cloud, Clipboard, ArrowLeft, Plus, AlertCircle, Loader2 } from 'lucide-react';
 import { Notebook, NoteSource } from './NoteIXTypes';
 import { aiChat } from '../../api/aiEngine';
 
@@ -15,18 +15,19 @@ interface UploadSourcesModalProps {
   isUploading: boolean;
 }
 
-export function UploadSourcesModal({ isOpen, onClose, notebook, setNotebook, handleFileUpload, processFile, fileInputRef, isUploading }: UploadSourcesModalProps) {
+export function UploadSourcesModal({ isOpen, onClose, notebook, setNotebook, processFile, fileInputRef, isUploading }: UploadSourcesModalProps) {
   const [activeView, setActiveView] = useState<'main' | 'text' | 'website'>('main');
   const [textInput, setTextInput] = useState('');
   const [urlInput, setUrlInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const [searchStatus, setSearchStatus] = useState<'idle' | 'searching' | 'completed'>('idle');
-  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [searchResults, setSearchResults] = useState<Array<{ title: string; url: string; description: string; sourceName?: string }>>([]);
   const [isImporting, setIsImporting] = useState(false);
-  
+  const [isFetchingUrl, setIsFetchingUrl] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
-  
+
   useEffect(() => {
     setMounted(true);
     return () => setMounted(false);
@@ -37,49 +38,48 @@ export function UploadSourcesModal({ isOpen, onClose, notebook, setNotebook, han
   const handleAddText = () => {
     if (!textInput.trim()) return;
     const newSource: NoteSource = {
-      id: Math.random().toString(36).substr(2, 9),
-      title: 'Copied Text Extract',
+      id: Math.random().toString(36).slice(2, 11),
+      title: 'Pasted text note',
       type: 'text',
       content: textInput.trim(),
       addedAt: Date.now()
     };
     setNotebook(prev => ({ ...prev, sources: [...prev.sources, newSource] }));
     setTextInput('');
+    setErrorMsg(null);
     setActiveView('main');
     onClose();
   };
 
   const handleAddWebsite = async () => {
     if (!urlInput.trim()) return;
-    
+    setIsFetchingUrl(true);
+    setErrorMsg(null);
+
     try {
       const url = urlInput.trim();
-      let resultText = `Simulated scrape of ${url}.`;
+      let resultText = '';
       const isYoutube = url.includes('youtube.com') || url.includes('youtu.be');
-      
+
       if (isYoutube) {
-        // Generate a mock transcript using AI for YouTube videos
-        const prompt = `You are a YouTube transcript extractor. 
-Generate a realistic, detailed 3-minute transcript and summary for a hypothetical YouTube video found at this URL: ${url}. 
-Include a "Summary" section and a "Transcript" section with dialogue.`;
+        const prompt = `Summarize the likely topics and create a structured study note outline for this YouTube URL: ${url}.`;
         resultText = await aiChat([{ role: 'user', content: prompt, id: 'yt', timestamp: 1 }]);
       } else {
-        try {
-          const response = await fetch(`/api/parse-document`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ url: url })
-          });
-          const result = await response.json();
-          if (result.text) resultText = result.text;
-        } catch (e) {
-           console.warn("Failed to fetch via worker, using mock", e);
+        const response = await fetch(`/api/parse-document`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url })
+        });
+        const result = await response.json();
+        if (!response.ok || !result.text) {
+          throw new Error(result.error || 'Could not extract readable content from that URL.');
         }
+        resultText = result.text;
       }
-      
+
       const newSource: NoteSource = {
-        id: Math.random().toString(36).substr(2, 9),
-        title: isYoutube ? `YouTube Video: ${url}` : url,
+        id: Math.random().toString(36).slice(2, 11),
+        title: isYoutube ? `YouTube: ${url}` : url,
         type: isYoutube ? 'youtube' : 'url',
         content: resultText,
         addedAt: Date.now()
@@ -89,73 +89,56 @@ Include a "Summary" section and a "Transcript" section with dialogue.`;
       setActiveView('main');
       onClose();
     } catch (e) {
-      console.error(e);
-      alert('Failed to extract text from URL');
+      setErrorMsg(e instanceof Error ? e.message : 'Failed to extract content from that URL.');
+    } finally {
+      setIsFetchingUrl(false);
     }
   };
 
   const handleSearch = async () => {
     if (!searchQuery.trim()) return;
     setSearchStatus('searching');
-    
+    setErrorMsg(null);
+
     try {
-      const prompt = `You are a search engine API simulator. 
-Given the user query: "${searchQuery}"
-Generate exactly 3 realistic, highly relevant web search results for the year 2026.
-Return ONLY a valid JSON array of objects, exactly matching this format, with no markdown formatting:
+      const prompt = `Suggest 3 useful research angles/sources for the topic: "${searchQuery}".
+Return ONLY a valid JSON array of objects with no markdown formatting:
 [
   { "title": "Example Title | Org", "url": "https://example.com/page", "description": "A short 1-sentence description.", "sourceName": "Example" }
 ]`;
 
       const response = await aiChat([{ role: 'user', content: prompt, id: '1', timestamp: 1 }]);
-      let cleanJson = response.replace(/```json/g, '').replace(/```/g, '').trim();
+      const cleanJson = response.replace(/```json/g, '').replace(/```/g, '').trim();
       const results = JSON.parse(cleanJson);
-      setSearchResults(results.slice(0, 3));
+      setSearchResults(Array.isArray(results) ? results.slice(0, 3) : []);
       setSearchStatus('completed');
-    } catch (e) {
-      console.error(e);
-      // Fallback
-      setSearchResults([
-        { title: `Overview of ${searchQuery} | Wiki`, url: 'https://en.wikipedia.org', description: `A comprehensive overview of ${searchQuery} and its impact.`, sourceName: 'Wiki' },
-        { title: `Latest News on ${searchQuery} - TechDaily`, url: 'https://techdaily.com/news', description: `Breaking updates regarding ${searchQuery} from industry leaders.`, sourceName: 'TechDaily' },
-        { title: `${searchQuery} Analysis Report 2026`, url: 'https://research.org/report', description: `An in-depth analysis of trends in ${searchQuery} for the year 2026.`, sourceName: 'ResearchOrg' }
-      ]);
-      setSearchStatus('completed');
+    } catch {
+      setSearchStatus('idle');
+      setErrorMsg('Could not compile research suggestions right now. Please try again.');
     }
   };
 
   const handleImportSearch = async () => {
     setIsImporting(true);
-    
-    try {
-      const prompt = `You are a web scraper simulator. 
-For each of the following search results, generate a full, highly detailed 500-word article/report that represents the "scraped" content of that website.
-Ensure the content is rich in facts, statistics, and detailed explanations so an AI can answer deep questions based on it.
+    setErrorMsg(null);
 
-Search Results:
+    try {
+      const prompt = `Write concise, structured research briefings for each of these topics:
 ${searchResults.map(r => `- ${r.title}: ${r.description}`).join('\n')}
 
-Format your response exactly like this:
+Format each section with:
 ---
-TITLE: [Title 1]
-URL: [URL 1]
+TITLE: [Title]
 CONTENT:
-[Full 500 word article...]
+[Structured briefing...]`;
 
----
-TITLE: [Title 2]
-URL: [URL 2]
-CONTENT:
-[Full 500 word article...]
-`;
-
-      const simulatedContent = await aiChat([{ role: 'user', content: prompt, id: 'scrape', timestamp: 1 }]);
+      const compiledContent = await aiChat([{ role: 'user', content: prompt, id: 'scrape', timestamp: 1 }]);
 
       const newSource: NoteSource = {
-        id: Math.random().toString(36).substr(2, 9),
-        title: `Web Research: ${searchQuery}`,
+        id: Math.random().toString(36).slice(2, 11),
+        title: `Research: ${searchQuery}`,
         type: 'url',
-        content: simulatedContent,
+        content: compiledContent,
         addedAt: Date.now()
       };
       setNotebook(prev => ({ ...prev, sources: [...prev.sources, newSource] }));
@@ -163,9 +146,8 @@ CONTENT:
       setSearchStatus('idle');
       setSearchResults([]);
       onClose();
-    } catch (e) {
-      console.error(e);
-      alert('Failed to import research data.');
+    } catch {
+      setErrorMsg('Failed to import research notes. Please try again.');
     } finally {
       setIsImporting(false);
     }
@@ -175,16 +157,7 @@ CONTENT:
     setSearchQuery('');
     setSearchStatus('idle');
     setSearchResults([]);
-  };
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(true);
-  };
-
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
+    setErrorMsg(null);
   };
 
   const handleDrop = async (e: React.DragEvent) => {
@@ -198,259 +171,228 @@ CONTENT:
   };
 
   const modalContent = (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm p-6" style={{ fontFamily: 'Inter, sans-serif' }}>
-      
-      {/* Modal Container */}
-      <div className="w-full max-w-3xl bg-[#13151A] rounded-[32px] shadow-[0_0_50px_rgba(0,0,0,0.8)] border border-white/10 flex flex-col relative overflow-hidden h-[80vh] min-h-[500px] max-h-[600px] animate-in zoom-in-95 duration-200">
-        
-        {/* Close Button */}
-        <div className="absolute top-6 right-6 z-50">
-          <button onClick={onClose} className="p-2 text-white/50 hover:text-white transition-colors rounded-full hover:bg-white/10">
-            <X className="w-6 h-6" />
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 backdrop-blur-md p-4">
+      <div className="w-full max-w-2xl surface-refractive rounded-2xl flex flex-col relative overflow-hidden max-h-[85vh]">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.07]">
+          <div>
+            <h2 className="text-base font-semibold text-[#F4F4F6]">Add sources</h2>
+            <p className="text-xs text-[#6E6E82] mt-0.5">Ground your workspace with documents, URLs, or notes.</p>
+          </div>
+          <button
+            onClick={onClose}
+            aria-label="Close modal"
+            className="p-2 text-[#A1A1B5] hover:text-[#F4F4F6] transition-colors rounded-lg hover:bg-white/[0.06]"
+          >
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex-1 flex flex-col p-8 mx-auto w-full overflow-y-auto hide-scrollbar pb-16">
-        
-        {/* Header */}
-        <h1 className="text-[32px] font-medium text-white/90 mb-10 text-center tracking-tight shrink-0 mt-4">
-          Create Audio and Video Overviews from<br />
-          <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-indigo-400 to-green-400 inline-block mt-2 font-semibold">
-            your notes
-          </span>
-        </h1>
+        <div className="flex-1 overflow-y-auto p-6 space-y-5 hide-scrollbar">
+          {errorMsg && (
+            <div className="px-3.5 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-xs text-red-300 flex items-start justify-between gap-2">
+              <span className="flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{errorMsg}</span>
+              </span>
+              <button onClick={() => setErrorMsg(null)} className="text-red-300/70 hover:text-red-200" aria-label="Dismiss error">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
 
-        {activeView === 'main' && (
-          <div className="w-full flex flex-col items-center gap-8 animate-in fade-in zoom-in-95 duration-200">
-            {/* Search Input Box */}
-            <div className="w-full bg-[#1a1d24] border border-blue-500/50 rounded-2xl p-2 relative flex items-center shadow-[0_0_20px_rgba(59,130,246,0.1)] focus-within:shadow-[0_0_30px_rgba(59,130,246,0.2)] focus-within:border-blue-400 transition-all">
-              <div className="flex-1 px-4">
-                <input 
+          {activeView === 'main' ? (
+            <div className="space-y-5">
+              {/* Research input */}
+              <div className="bg-[#09090C] border border-white/[0.1] focus-within:border-[#6D7CFF]/50 rounded-xl p-1.5 flex items-center gap-2 transition-colors">
+                <input
                   type="text"
-                  placeholder="Search the web for new sources"
-                  className="w-full bg-transparent text-white/90 placeholder-white/40 outline-none text-base font-medium py-3"
+                  placeholder="Compile a research briefing on a topic..."
+                  className="flex-1 bg-transparent text-[#F4F4F6] placeholder-[#6E6E82] outline-none text-sm px-3 py-2"
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && handleSearch()}
                 />
-                
-                {/* Search Pills */}
-                <div className="flex items-center gap-3 pb-3">
-                  <button className="flex items-center gap-2 px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-full text-xs font-semibold text-white/80 transition-colors">
-                    <Globe className="w-3.5 h-3.5" /> Web <ChevronDownIcon className="w-3 h-3 ml-1" />
-                  </button>
-                  <button className="flex items-center gap-2 px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-full text-xs font-semibold text-white/80 transition-colors">
-                    <Sparkles className="w-3.5 h-3.5" /> Fast Research <ChevronDownIcon className="w-3 h-3 ml-1" />
-                  </button>
-                </div>
+                <button
+                  onClick={handleSearch}
+                  disabled={!searchQuery.trim() || searchStatus === 'searching'}
+                  aria-label="Search topic"
+                  className="h-9 px-3.5 bg-[#6D7CFF] hover:bg-[#8491FF] disabled:opacity-40 text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors shrink-0"
+                >
+                  <Search className="w-3.5 h-3.5" />
+                  Research
+                </button>
               </div>
-              
-              <button 
-                onClick={handleSearch}
-                className="w-12 h-12 bg-white/5 hover:bg-white/10 rounded-xl border border-white/10 flex items-center justify-center shrink-0 mr-2 transition-colors"
-              >
-                <Search className="w-5 h-5 text-white/50" />
-              </button>
-            </div>
 
-            {/* Dynamic Content Area: Dropzone OR Search Results */}
-            {searchStatus === 'idle' ? (
-              <div 
-                className="w-full relative transition-all"
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                onDrop={handleDrop}
-              >
-                <div className={`absolute inset-0 rounded-3xl border-2 border-dashed pointer-events-none transition-all duration-200 ${isDragging ? 'border-blue-400 bg-blue-500/10 scale-[1.02]' : 'border-white/10'}`} />
-                <div className="bg-[#1a1d24]/50 rounded-3xl p-12 flex flex-col items-center justify-center">
-                  
-                  <h2 className="text-2xl font-medium text-white mb-2">or drop your files</h2>
-                  <p className="text-sm text-white/50 mb-10">pdf, images, docs, audio, <span className="underline decoration-white/30 underline-offset-4 cursor-pointer hover:text-white/80">and more</span></p>
+              {searchStatus === 'idle' ? (
+                <div
+                  onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+                  onDragLeave={(e) => { e.preventDefault(); setIsDragging(false); }}
+                  onDrop={handleDrop}
+                  className={`rounded-2xl border border-dashed p-10 flex flex-col items-center justify-center text-center transition-colors ${
+                    isDragging
+                      ? 'border-[#6D7CFF] bg-[#6D7CFF]/[0.08]'
+                      : 'border-white/[0.12] bg-[#09090C]/60'
+                  }`}
+                >
+                  <div className="w-11 h-11 rounded-xl bg-[#15151B] border border-white/[0.08] flex items-center justify-center mb-4">
+                    <Upload className="w-5 h-5 text-[#8491FF]" />
+                  </div>
+                  <h3 className="text-sm font-semibold text-[#F4F4F6]">Drop files to upload</h3>
+                  <p className="text-xs text-[#6E6E82] mt-1 mb-6">PDF, DOCX, EPUB, TXT, Markdown, or images</p>
 
-                  {/* Source Buttons */}
-                  <div className="flex flex-wrap items-center justify-center gap-4 relative z-10">
-                    <button 
+                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                    <button
                       onClick={() => fileInputRef.current?.click()}
                       disabled={isUploading}
-                      className="flex items-center gap-3 px-5 py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-full text-sm font-semibold text-white transition-all disabled:opacity-50"
+                      className="flex items-center gap-2 px-4 py-2 bg-[#6D7CFF] hover:bg-[#8491FF] rounded-lg text-xs font-medium text-white transition-colors disabled:opacity-50"
                     >
-                      <Upload className="w-4 h-4" />
-                      Upload files
+                      <Upload className="w-3.5 h-3.5" />
+                      Upload file
                     </button>
 
-                    <button 
-                      onClick={() => setActiveView('website')}
-                      className="flex items-center gap-2 px-5 py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-full text-sm font-semibold text-white transition-all"
+                    <button
+                      onClick={() => { setErrorMsg(null); setActiveView('website'); }}
+                      className="flex items-center gap-2 px-4 py-2 bg-[#15151B] hover:bg-white/[0.08] border border-white/[0.1] rounded-lg text-xs font-medium text-[#F4F4F6] transition-colors"
                     >
-                      <div className="flex items-center -space-x-1">
-                        <LinkIcon className="w-4 h-4 z-0" />
-                        <Video className="w-4 h-4 text-red-500 relative left-1 z-10" />
-                      </div>
-                      <span className="ml-2">Websites</span>
+                      <LinkIcon className="w-3.5 h-3.5 text-[#A1A1B5]" />
+                      <Video className="w-3.5 h-3.5 text-[#A1A1B5]" />
+                      Website / URL
                     </button>
 
-                    <button 
-                      onClick={() => alert("Drive integration requires Google OAuth setup. Coming soon!")}
-                      className="flex items-center gap-3 px-5 py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-full text-sm font-semibold text-white transition-all"
+                    <button
+                      onClick={() => { setErrorMsg(null); setActiveView('text'); }}
+                      className="flex items-center gap-2 px-4 py-2 bg-[#15151B] hover:bg-white/[0.08] border border-white/[0.1] rounded-lg text-xs font-medium text-[#F4F4F6] transition-colors"
                     >
-                      <Cloud className="w-4 h-4" />
-                      Drive
+                      <Clipboard className="w-3.5 h-3.5 text-[#A1A1B5]" />
+                      Paste text
                     </button>
 
-                    <button 
-                      onClick={() => setActiveView('text')}
-                      className="flex items-center gap-3 px-5 py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-full text-sm font-semibold text-white transition-all"
+                    <button
+                      disabled
+                      title="Google Drive sync is not connected yet"
+                      className="flex items-center gap-2 px-4 py-2 bg-white/[0.02] border border-white/[0.06] rounded-lg text-xs font-medium text-[#6E6E82] cursor-not-allowed"
                     >
-                      <Clipboard className="w-4 h-4" />
-                      Copied text
+                      <Cloud className="w-3.5 h-3.5" />
+                      Drive (soon)
                     </button>
                   </div>
                 </div>
-              </div>
-            ) : searchStatus === 'searching' ? (
-              <div className="w-full bg-[#1a1d24] rounded-3xl p-8 border border-white/5 flex flex-col items-center justify-center animate-in fade-in zoom-in-95 duration-200 min-h-[250px]">
-                <div className="w-10 h-10 border-4 border-blue-500/30 border-t-blue-500 rounded-full animate-spin mb-4" />
-                <h3 className="text-white font-medium">Researching the web...</h3>
-                <p className="text-white/40 text-sm mt-2">DeepSeek AI is compiling sources.</p>
-              </div>
-            ) : (
-              <div className="w-full animate-in fade-in zoom-in-95 duration-200">
-                <div className="flex items-center justify-between mb-3 px-2">
-                  <div className="flex items-center gap-2 text-white font-semibold">
-                    <Sparkles className="w-5 h-5 text-blue-400" /> Fast Research completed!
-                  </div>
-                  <button className="text-sm font-semibold text-white/80 hover:text-white underline decoration-white/30 underline-offset-4">
-                    View
-                  </button>
+              ) : searchStatus === 'searching' ? (
+                <div className="bg-[#09090C]/70 rounded-2xl p-10 border border-white/[0.07] flex flex-col items-center justify-center">
+                  <Loader2 className="w-6 h-6 text-[#8491FF] animate-spin mb-3" />
+                  <h3 className="text-sm font-medium text-[#F4F4F6]">Gathering research angles...</h3>
+                  <p className="text-xs text-[#6E6E82] mt-1">Preparing suggested topics to import.</p>
                 </div>
-                
-                <div className="bg-[#1a1d24] rounded-[24px] p-6 border border-white/5 shadow-xl">
-                  <div className="space-y-5">
+              ) : (
+                <div className="bg-[#09090C]/80 rounded-2xl p-5 border border-white/[0.08] space-y-4">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#F4F4F6]">
+                    <Sparkles className="w-4 h-4 text-[#8491FF]" />
+                    Suggested research topics
+                  </div>
+                  <div className="space-y-3">
                     {searchResults.map((result, idx) => (
-                      <div key={idx} className="flex gap-4 group cursor-pointer">
-                        <div className="w-6 h-6 rounded flex items-center justify-center font-black text-xs shrink-0 mt-0.5 shadow-sm" style={{ backgroundColor: ['#E11D48', '#059669', '#2563EB', '#D97706'][idx % 4], color: 'white' }}>
-                          {result.sourceName ? result.sourceName.charAt(0).toUpperCase() : result.title.charAt(0).toUpperCase()}
-                        </div>
-                        <div>
-                          <h4 className="text-blue-100 font-semibold text-[15px] group-hover:text-blue-300 transition-colors">{result.title}</h4>
-                          <p className="text-white/50 text-sm mt-1 leading-snug line-clamp-2">{result.description}</p>
-                        </div>
+                      <div key={idx} className="p-3 rounded-xl bg-[#15151B]/70 border border-white/[0.06]">
+                        <h4 className="text-sm font-medium text-[#F4F4F6]">{result.title}</h4>
+                        <p className="text-xs text-[#A1A1B5] mt-1 leading-relaxed">{result.description}</p>
                       </div>
                     ))}
                   </div>
-                  
-                  <div className="mt-6 flex items-center gap-2 text-blue-400 font-semibold text-sm cursor-pointer hover:text-blue-300 transition-colors">
-                    <LinkIcon className="w-4 h-4" /> 7 more sources
-                  </div>
-
-                  <div className="mt-8 flex items-center justify-between pt-4 border-t border-white/5">
-                    <div className="flex items-center gap-4">
-                      <button className="text-white/40 hover:text-white/80 transition-colors">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path></svg>
-                      </button>
-                      <button className="text-white/40 hover:text-white/80 transition-colors">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h2a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-2"></path></svg>
-                      </button>
-                    </div>
-                    
-                    <div className="flex items-center gap-3">
-                      <button 
-                        onClick={handleDeleteSearch}
-                        className="text-sm font-semibold text-white/60 hover:text-white px-4 py-2 transition-colors"
-                      >
-                        Delete
-                      </button>
-                      <button 
-                        onClick={handleImportSearch}
-                        disabled={isImporting}
-                        className="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-semibold text-sm px-5 py-2.5 rounded-full transition-colors flex items-center gap-2 shadow-[0_0_15px_rgba(37,99,235,0.4)]"
-                      >
-                        {isImporting ? <span className="animate-pulse flex items-center gap-2"><div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"/> Importing...</span> : <><Plus className="w-4 h-4" /> Import</>}
-                      </button>
-                    </div>
+                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.07]">
+                    <button
+                      onClick={handleDeleteSearch}
+                      className="text-xs font-medium text-[#A1A1B5] hover:text-[#F4F4F6] px-3 py-2 rounded-lg transition-colors"
+                    >
+                      Discard
+                    </button>
+                    <button
+                      onClick={handleImportSearch}
+                      disabled={isImporting}
+                      className="bg-[#6D7CFF] hover:bg-[#8491FF] disabled:opacity-50 text-white font-medium text-xs px-4 py-2 rounded-lg transition-colors flex items-center gap-1.5"
+                    >
+                      {isImporting ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          Importing...
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="w-3.5 h-3.5" />
+                          Import notes
+                        </>
+                      )}
+                    </button>
                   </div>
                 </div>
-              </div>
-            )}
-          </div>
-        )}
+              )}
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <button
+                onClick={() => { setErrorMsg(null); setActiveView('main'); }}
+                className="flex items-center gap-1.5 text-[#A1A1B5] hover:text-[#F4F4F6] text-xs font-medium transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Back
+              </button>
 
-        {/* Nested Views (Text / URL) */}
-        {activeView !== 'main' && (
-          <div className="w-full bg-[#1a1d24] border border-white/10 rounded-3xl p-8 animate-in fade-in slide-in-from-right-4 duration-200">
-            <button 
-              onClick={() => setActiveView('main')}
-              className="flex items-center gap-2 text-white/50 hover:text-white text-sm font-semibold mb-6 transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" /> Back
-            </button>
+              {activeView === 'text' && (
+                <div className="flex flex-col gap-3">
+                  <h3 className="text-sm font-semibold text-[#F4F4F6]">Paste text</h3>
+                  <textarea
+                    className="w-full h-56 bg-[#09090C] border border-white/[0.1] rounded-xl p-3.5 text-sm text-[#F4F4F6] placeholder-[#6E6E82] resize-none outline-none focus:border-[#6D7CFF]/50 transition-colors"
+                    placeholder="Paste your copied notes or article text here..."
+                    value={textInput}
+                    onChange={e => setTextInput(e.target.value)}
+                  />
+                  <button
+                    onClick={handleAddText}
+                    disabled={!textInput.trim()}
+                    className="self-end px-4 py-2 bg-[#6D7CFF] hover:bg-[#8491FF] disabled:opacity-40 text-white text-xs font-medium rounded-lg transition-colors"
+                  >
+                    Add note source
+                  </button>
+                </div>
+              )}
 
-            {activeView === 'text' && (
-              <div className="flex flex-col gap-4">
-                <h3 className="text-xl font-medium text-white">Paste text</h3>
-                <textarea 
-                  className="w-full h-64 bg-black/30 border border-white/10 rounded-2xl p-4 text-white/90 placeholder-white/30 resize-none outline-none focus:border-blue-500/50 transition-colors"
-                  placeholder="Paste your copied text here..."
-                  value={textInput}
-                  onChange={e => setTextInput(e.target.value)}
-                />
-                <button 
-                  onClick={handleAddText}
-                  className="self-end px-6 py-3 bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold rounded-full transition-colors"
-                >
-                  Insert Text
-                </button>
-              </div>
-            )}
-
-            {activeView === 'website' && (
-              <div className="flex flex-col gap-4">
-                <h3 className="text-xl font-medium text-white">Add a website or YouTube video</h3>
-                <input 
-                  type="text"
-                  className="w-full bg-black/30 border border-white/10 rounded-2xl p-4 text-white/90 placeholder-white/30 outline-none focus:border-blue-500/50 transition-colors"
-                  placeholder="https://..."
-                  value={urlInput}
-                  onChange={e => setUrlInput(e.target.value)}
-                  onKeyDown={e => e.key === 'Enter' && handleAddWebsite()}
-                />
-                <button 
-                  onClick={handleAddWebsite}
-                  className="self-end px-6 py-3 bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold rounded-full transition-colors"
-                >
-                  Fetch Content
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
-      </div>
-
-      {/* Bottom Progress Bar */}
-      <div className="absolute bottom-0 left-0 right-0 h-[30px] bg-[#13151A] flex items-center px-12 pb-4">
-        <div className="flex-1 bg-white/10 h-1.5 rounded-full overflow-hidden mr-4">
-          <div 
-            className="h-full bg-white/40 transition-all duration-300 rounded-full"
-            style={{ width: `${(notebook.sources.length / 300) * 100}%` }}
-          />
+              {activeView === 'website' && (
+                <div className="flex flex-col gap-3">
+                  <h3 className="text-sm font-semibold text-[#F4F4F6]">Add a website or YouTube URL</h3>
+                  <input
+                    type="url"
+                    className="w-full bg-[#09090C] border border-white/[0.1] rounded-xl p-3.5 text-sm text-[#F4F4F6] placeholder-[#6E6E82] outline-none focus:border-[#6D7CFF]/50 transition-colors"
+                    placeholder="https://example.com/article"
+                    value={urlInput}
+                    onChange={e => setUrlInput(e.target.value)}
+                    onKeyDown={e => e.key === 'Enter' && handleAddWebsite()}
+                  />
+                  <button
+                    onClick={handleAddWebsite}
+                    disabled={!urlInput.trim() || isFetchingUrl}
+                    className="self-end px-4 py-2 bg-[#6D7CFF] hover:bg-[#8491FF] disabled:opacity-40 text-white text-xs font-medium rounded-lg flex items-center gap-1.5 transition-colors"
+                  >
+                    {isFetchingUrl && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    {isFetchingUrl ? 'Fetching...' : 'Fetch content'}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
-        <span className="text-xs font-semibold text-white/40 tabular-nums tracking-wide">
-          {notebook.sources.length} / 300
-        </span>
-      </div>
+
+        <div className="px-6 py-3 border-t border-white/[0.07] bg-[#0E0E12] flex items-center gap-4">
+          <div className="flex-1 bg-white/[0.08] h-1 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-[#6D7CFF] transition-all duration-300 rounded-full"
+              style={{ width: `${Math.min(100, (notebook.sources.length / 300) * 100)}%` }}
+            />
+          </div>
+          <span className="text-[11px] font-medium text-[#6E6E82] tabular-nums">
+            {notebook.sources.length} / 300 sources
+          </span>
+        </div>
       </div>
     </div>
   );
 
   return createPortal(modalContent, document.body);
-}
-
-// Helper icon
-function ChevronDownIcon({ className }: { className?: string }) {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <path d="m6 9 6 6 6-6"/>
-    </svg>
-  );
 }

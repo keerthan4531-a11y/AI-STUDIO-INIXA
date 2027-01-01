@@ -1,104 +1,110 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Play, Pause, Square, MessageSquareText, User, Mic } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Play, Pause, Square, User, Mic, Loader2, AlertCircle, X } from 'lucide-react';
+import { aiChat, type AIModel } from '../../api/aiEngine';
+import { Notebook, NoteIXMessage } from './NoteIXTypes';
 
 interface Turn {
   host: string;
   text: string;
 }
 
-import { aiChat, type AIModel } from '../../api/aiEngine';
-import { Loader2 } from 'lucide-react';
-import { Notebook, NoteIXMessage } from './NoteIXTypes';
-
 interface PodcastPlayerProps {
-  content: string; // The raw JSON string returned by DeepSeek
+  content: string;
   currentModel: AIModel;
   setNotebook?: React.Dispatch<React.SetStateAction<Notebook>>;
 }
 
 export function PodcastPlayer({ content, currentModel, setNotebook }: PodcastPlayerProps) {
-  const [script, setScript] = useState<Turn[]>([]);
+  const [extraScript, setExtraScript] = useState<Turn[] | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTurnIndex, setCurrentTurnIndex] = useState(-1);
   const [interactiveMode, setInteractiveMode] = useState(false);
   const [question, setQuestion] = useState('');
   const [isGeneratingTangent, setIsGeneratingTangent] = useState(false);
-  
-  const synth = window.speechSynthesis;
-  
-  useEffect(() => {
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const getSynth = () => (typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null);
+
+  const parsedScript = React.useMemo<Turn[]>(() => {
     try {
-      // Find JSON block in the markdown if any
       const jsonMatch = content.match(/```json\n([\s\S]*?)\n```/);
       const rawJson = jsonMatch ? jsonMatch[1] : content.replace(/```json|```/g, '');
       const parsed = JSON.parse(rawJson);
-      setScript(Array.isArray(parsed) ? parsed : []);
-    } catch (e) {
-      console.error('Failed to parse podcast script:', e);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
     }
   }, [content]);
 
-  const speakTurn = (index: number) => {
-    if (index >= script.length) {
-      setIsPlaying(false);
-      setCurrentTurnIndex(-1);
-      return;
-    }
+  const script = extraScript ?? parsedScript;
 
-    setCurrentTurnIndex(index);
-    const turn = script[index];
-    const utterance = new SpeechSynthesisUtterance(turn.text);
-    
-    // Choose voice based on host
-    const voices = synth.getVoices();
-    if (turn.host === "1" || turn.host?.toLowerCase() === "host 1") {
-      // Try to find a male voice
-      utterance.voice = voices.find(v => v.name.includes('Male') || v.name.includes('Google UK English Male')) || voices[0];
-      utterance.pitch = 0.9;
-    } else {
-      // Try to find a female voice
-      utterance.voice = voices.find(v => v.name.includes('Female') || v.name.includes('Google UK English Female')) || voices[0];
-      utterance.pitch = 1.1;
-    }
+  const speakTurnRef = React.useRef<(index: number, turns: Turn[]) => void>(() => {});
+  useEffect(() => {
+    speakTurnRef.current = (index: number, turns: Turn[]) => {
+      const synth = getSynth();
+      if (!synth || index >= turns.length) {
+        setIsPlaying(false);
+        setCurrentTurnIndex(-1);
+        return;
+      }
 
-    utterance.onend = () => {
-      speakTurn(index + 1);
+      setCurrentTurnIndex(index);
+      const turn = turns[index];
+      const utterance = new SpeechSynthesisUtterance(turn.text);
+
+      const voices = synth.getVoices();
+      if (turn.host === '1' || turn.host?.toLowerCase() === 'host 1') {
+        utterance.voice = voices.find(v => v.name.includes('Male') || v.name.includes('Google UK English Male')) || voices[0];
+        utterance.pitch = 0.92;
+      } else {
+        utterance.voice = voices.find(v => v.name.includes('Female') || v.name.includes('Google UK English Female')) || voices[0];
+        utterance.pitch = 1.08;
+      }
+
+      utterance.onend = () => {
+        speakTurnRef.current(index + 1, turns);
+      };
+
+      synth.speak(utterance);
     };
-
-    synth.speak(utterance);
-  };
+  }, []);
 
   const handlePlayPause = () => {
+    const synth = getSynth();
+    if (!synth) {
+      setErrorMsg('Speech playback is not supported in this browser.');
+      return;
+    }
+    setErrorMsg(null);
     if (isPlaying) {
       synth.pause();
       setIsPlaying(false);
+    } else if (synth.paused) {
+      synth.resume();
+      setIsPlaying(true);
     } else {
-      if (synth.paused) {
-        synth.resume();
-        setIsPlaying(true);
-      } else {
-        setIsPlaying(true);
-        speakTurn(0);
-      }
+      setIsPlaying(true);
+      speakTurnRef.current(0, script);
     }
   };
 
   const handleStop = () => {
-    synth.cancel();
+    getSynth()?.cancel();
     setIsPlaying(false);
     setCurrentTurnIndex(-1);
   };
 
   const askQuestion = async () => {
     if (!question.trim()) return;
-    
-    synth.pause();
+
+    getSynth()?.pause();
     setIsPlaying(false);
     setIsGeneratingTangent(true);
-    
+    setErrorMsg(null);
+
     try {
       const prompt = `You are two podcast hosts (Host 1 and Host 2) currently discussing a topic. The user has interrupted the podcast to ask a question: "${question}".
-      
+
 Please generate a 2-turn tangent addressing the question directly to the user in a conversational, podcast tone, then transition back to the main topic.
 
 Format your response as a JSON array of dialogue turns:
@@ -108,111 +114,154 @@ Format your response as a JSON array of dialogue turns:
 ]`;
 
       const response = await aiChat([{ role: 'user', content: prompt }], undefined, currentModel);
-      
+
       const jsonMatch = response.match(/```json\n([\s\S]*?)\n```/);
       const rawJson = jsonMatch ? jsonMatch[1] : response.replace(/```json|```/g, '');
       const parsedTangent = JSON.parse(rawJson);
-      
+
       if (Array.isArray(parsedTangent)) {
-        // Insert tangent right after the current turn
+        const insertIndex = currentTurnIndex + 1;
         const newScript = [...script];
-        newScript.splice(currentTurnIndex + 1, 0, ...parsedTangent);
-        setScript(newScript);
-        
-        // Add to main chat history if available
+        newScript.splice(insertIndex, 0, ...parsedTangent);
+        setExtraScript(newScript);
+
         if (setNotebook) {
-          const userMsg: NoteIXMessage = { id: Math.random().toString(), role: 'user', content: question, timestamp: Date.now() };
+          const userMsg: NoteIXMessage = { id: Math.random().toString(36).slice(2), role: 'user', content: question, timestamp: Date.now() };
           const aiMsgContent = parsedTangent.map(t => `**Host ${t.host}:** ${t.text}`).join('\n\n');
-          const aiMsg: NoteIXMessage = { id: Math.random().toString(), role: 'assistant', content: aiMsgContent, timestamp: Date.now() + 1 };
-          
+          const aiMsg: NoteIXMessage = { id: Math.random().toString(36).slice(2), role: 'assistant', content: aiMsgContent, timestamp: Date.now() + 1 };
+
           setNotebook(prev => ({
             ...prev,
             chatHistory: [...prev.chatHistory, userMsg, aiMsg]
           }));
         }
 
-        // Immediately start speaking the tangent
         setInteractiveMode(false);
         setQuestion('');
         setIsPlaying(true);
-        speakTurn(currentTurnIndex + 1);
+        speakTurnRef.current(insertIndex, newScript);
       }
-    } catch (e) {
-      console.error(e);
-      alert('Failed to answer the question.');
+    } catch {
+      setErrorMsg('Could not generate a response for that question. Try again.');
     } finally {
       setIsGeneratingTangent(false);
     }
   };
 
-  // Cleanup on unmount
   useEffect(() => {
     return () => {
-      synth.cancel();
+      getSynth()?.cancel();
     };
   }, []);
 
   if (script.length === 0) {
-    return <div className="text-white/50 text-xs p-4 text-center">Failed to parse audio script.</div>;
+    return <div className="text-[#A1A1B5] text-xs p-4 text-center">Could not parse audio overview script.</div>;
   }
 
   return (
-    <div className="flex flex-col h-full bg-white/[0.02] border border-white/10 rounded-2xl overflow-hidden shadow-2xl">
-      <div className="flex items-center justify-between p-4 bg-gradient-to-r from-purple-500/10 to-indigo-500/10 border-b border-white/5">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-fuchsia-500/20 flex items-center justify-center">
-            <Mic className="w-5 h-5 text-fuchsia-400 animate-pulse" />
+    <div className="flex flex-col h-full bg-[#0E0E12] border border-white/[0.08] rounded-xl overflow-hidden">
+      <div className="flex items-center justify-between px-3.5 py-3 bg-[#15151B]/80 border-b border-white/[0.07]">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-[#6D7CFF]/15 border border-[#6D7CFF]/25 flex items-center justify-center">
+            <Mic className="w-4 h-4 text-[#8491FF]" />
           </div>
           <div>
-            <h4 className="text-sm font-bold text-white">Audio Overview</h4>
-            <p className="text-[10px] text-fuchsia-300/80 uppercase tracking-widest">2 Hosts • Generated</p>
+            <h4 className="text-xs font-semibold text-[#F4F4F6]">Audio Overview</h4>
+            <p className="text-[11px] text-[#6E6E82]">{script.length} dialogue turns</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <button onClick={() => { setInteractiveMode(!interactiveMode); if(isPlaying) handlePlayPause(); }} className={`px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-widest transition-all ${interactiveMode ? 'bg-fuchsia-500 text-white' : 'bg-white/5 text-white/50 hover:bg-white/10 hover:text-white'}`}>
-            Ask Q
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => {
+              setInteractiveMode(!interactiveMode);
+              if (isPlaying) handlePlayPause();
+            }}
+            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors ${
+              interactiveMode
+                ? 'bg-[#6D7CFF] text-white'
+                : 'bg-white/[0.04] text-[#A1A1B5] hover:bg-white/[0.08] hover:text-[#F4F4F6] border border-white/[0.07]'
+            }`}
+          >
+            Ask
           </button>
-          <button onClick={handlePlayPause} className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-all text-white">
-            {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
+          <button
+            onClick={handlePlayPause}
+            aria-label={isPlaying ? 'Pause' : 'Play'}
+            className="w-8 h-8 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] flex items-center justify-center transition-colors text-[#F4F4F6]"
+          >
+            {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
           </button>
-          <button onClick={handleStop} className="w-10 h-10 rounded-full bg-red-500/10 hover:bg-red-500/20 flex items-center justify-center transition-all text-red-400">
-            <Square className="w-4 h-4" />
+          <button
+            onClick={handleStop}
+            aria-label="Stop"
+            className="w-8 h-8 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 flex items-center justify-center transition-colors text-red-400"
+          >
+            <Square className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
 
+      {errorMsg && (
+        <div className="px-3.5 py-2 bg-red-500/10 border-b border-red-500/20 flex items-center justify-between gap-2 text-xs text-red-300">
+          <span className="flex items-center gap-1.5">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            {errorMsg}
+          </span>
+          <button onClick={() => setErrorMsg(null)} className="text-red-300/70 hover:text-red-200" aria-label="Dismiss error">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {interactiveMode && (
-        <div className="p-4 bg-fuchsia-500/10 border-b border-fuchsia-500/20 flex gap-2 animate-in slide-in-from-top-2">
-          <input 
-            type="text" 
-            placeholder="Interrupt and ask a question..." 
+        <div className="p-3 bg-[#6D7CFF]/[0.07] border-b border-[#6D7CFF]/20 flex gap-2">
+          <input
+            type="text"
+            placeholder="Interrupt and ask a question..."
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && askQuestion()}
             disabled={isGeneratingTangent}
-            className="flex-1 bg-black/20 border border-fuchsia-500/30 rounded-xl px-4 py-2 text-sm text-white placeholder-white/30 focus:outline-none focus:border-fuchsia-400"
+            className="flex-1 bg-[#09090C] border border-white/[0.1] rounded-lg px-3 py-1.5 text-xs text-[#F4F4F6] placeholder-[#6E6E82] focus:outline-none focus:border-[#6D7CFF]/50"
           />
-          <button 
+          <button
             onClick={askQuestion}
             disabled={isGeneratingTangent || !question.trim()}
-            className="px-4 py-2 bg-fuchsia-600 hover:bg-fuchsia-500 disabled:opacity-50 text-white font-bold rounded-xl text-sm flex items-center gap-2 transition-colors"
+            className="px-3 py-1.5 bg-[#6D7CFF] hover:bg-[#8491FF] disabled:opacity-40 text-white font-medium rounded-lg text-xs flex items-center gap-1.5 transition-colors"
           >
-            {isGeneratingTangent ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Ask'}
+            {isGeneratingTangent ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Ask'}
           </button>
         </div>
       )}
-      
-      <div className="flex-1 overflow-y-auto p-4 space-y-4 hide-scrollbar">
+
+      <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 hide-scrollbar">
         {script.map((turn, i) => (
-          <div key={i} className={`flex gap-3 ${currentTurnIndex === i ? 'opacity-100 scale-[1.02]' : 'opacity-50'} transition-all duration-300`}>
-            <div className={`w-8 h-8 rounded-full shrink-0 flex items-center justify-center ${turn.host === "1" ? 'bg-blue-500/20 text-blue-400' : 'bg-purple-500/20 text-purple-400'}`}>
-              <User className="w-4 h-4" />
+          <div
+            key={i}
+            className={`flex gap-2.5 transition-opacity duration-200 ${
+              currentTurnIndex === i ? 'opacity-100' : currentTurnIndex === -1 ? 'opacity-90' : 'opacity-45'
+            }`}
+          >
+            <div
+              className={`w-7 h-7 rounded-lg shrink-0 flex items-center justify-center border ${
+                turn.host === '1'
+                  ? 'bg-[#6D7CFF]/12 border-[#6D7CFF]/25 text-[#8491FF]'
+                  : 'bg-white/[0.05] border-white/[0.08] text-[#A1A1B5]'
+              }`}
+            >
+              <User className="w-3.5 h-3.5" />
             </div>
-            <div className={`flex-1 p-3 rounded-2xl ${turn.host === "1" ? 'bg-blue-500/5 border border-blue-500/10 rounded-tl-none' : 'bg-purple-500/5 border border-purple-500/10 rounded-tl-none'}`}>
-              <span className="text-[9px] uppercase tracking-widest font-bold block mb-1 opacity-60">
+            <div
+              className={`flex-1 px-3 py-2 rounded-xl border ${
+                currentTurnIndex === i
+                  ? 'bg-[#6D7CFF]/[0.08] border-[#6D7CFF]/30'
+                  : 'bg-[#15151B]/60 border-white/[0.06]'
+              }`}
+            >
+              <span className="text-[11px] font-medium block mb-0.5 text-[#6E6E82]">
                 Host {turn.host}
               </span>
-              <p className="text-xs text-white/90 leading-relaxed font-medium">
+              <p className="text-xs text-[#E4E4EA] leading-relaxed">
                 {turn.text}
               </p>
             </div>

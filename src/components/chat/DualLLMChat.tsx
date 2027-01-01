@@ -1,17 +1,31 @@
 "use client";
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Swords, ChevronDown, Trophy, Timer, Zap, ThumbsUp, Equal, Send, Crown, ArrowUp } from 'lucide-react';
+import {
+  Swords,
+  ChevronDown,
+  Trophy,
+  Timer,
+  ThumbsUp,
+  Equal,
+  Crown,
+  ArrowUp,
+  ArrowLeftRight,
+  Search,
+  AlertCircle,
+  Loader2,
+} from 'lucide-react';
 import { cn } from '../GlassCard';
-import { InixaLogo } from '../Logos';
 import { MessageContent } from '../MessageContent';
-import { aiChat, AI_MODELS, getSelectedModel, type AIModel } from '../../api/aiEngine';
+import { aiChat, AI_MODELS, type AIModel } from '../../api/aiEngine';
 import { vibrate } from '../../utils/helpers';
 
 interface BattleRound {
   prompt: string;
   responseA: string;
   responseB: string;
+  errorA?: boolean;
+  errorB?: boolean;
   modelA: AIModel;
   modelB: AIModel;
   timeA: number;
@@ -19,60 +33,120 @@ interface BattleRound {
   winner?: 'a' | 'b' | 'tie' | null;
 }
 
-// ─── Model Picker ─────────────────────────────────────────────────
-function ModelPicker({ model, onSelect, side }: { model: AIModel; onSelect: (m: AIModel) => void; side: 'a' | 'b' }) {
+function ModelPicker({
+  model,
+  onSelect,
+  side,
+}: {
+  model: AIModel;
+  onSelect: (m: AIModel) => void;
+  side: 'a' | 'b';
+}) {
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
   const isA = side === 'a';
-  const accent = isA ? 'blue' : 'violet';
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return AI_MODELS;
+    return AI_MODELS.filter(
+      (m) =>
+        m.label.toLowerCase().includes(q) ||
+        m.modelStr.toLowerCase().includes(q)
+    );
+  }, [search]);
 
   return (
     <div className="relative">
       <button
-        onClick={() => { setOpen(!open); vibrate(15); }}
+        type="button"
+        onClick={() => {
+          setOpen((v) => !v);
+          setSearch('');
+          vibrate(12);
+        }}
         className={cn(
-          "flex items-center gap-2 px-3 py-2 rounded-xl text-[11px] font-bold transition-all ring-1",
+          'flex items-center gap-2 h-9 px-3 rounded-lg text-[12.5px] font-medium transition-colors border whitespace-nowrap',
           isA
-            ? "bg-blue-500/[0.07] ring-blue-500/15 text-blue-300 hover:bg-blue-500/[0.12]"
-            : "bg-violet-500/[0.07] ring-violet-500/15 text-violet-300 hover:bg-violet-500/[0.12]"
+            ? 'bg-[#6D7CFF]/12 border-[#6D7CFF]/30 text-[#E2E5FF] hover:bg-[#6D7CFF]/20'
+            : 'bg-[#15151B] border-white/[0.1] text-[#E2E2EC] hover:bg-white/[0.06]'
         )}
       >
-        <div className={cn("w-4 h-4 rounded-md flex items-center justify-center text-[8px] font-black",
-          isA ? "bg-blue-500/20 text-blue-400" : "bg-violet-500/20 text-violet-400"
-        )}>{isA ? 'A' : 'B'}</div>
-        <span className="truncate max-w-[120px] sm:max-w-[160px]">{model.label}</span>
-        <ChevronDown className="w-3 h-3 shrink-0 opacity-40" />
+        <span
+          className={cn(
+            'w-5 h-5 rounded-md flex items-center justify-center text-[11px] font-semibold shrink-0',
+            isA
+              ? 'bg-[#6D7CFF] text-[#09090C]'
+              : 'bg-white/[0.12] text-[#F4F4F6]'
+          )}
+        >
+          {isA ? 'A' : 'B'}
+        </span>
+        <span className="truncate max-w-[110px] sm:max-w-[155px]">
+          {model.label.split(' (')[0]}
+        </span>
+        <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-60" />
       </button>
+
       <AnimatePresence>
         {open && (
           <>
             <div className="fixed inset-0 z-[90]" onClick={() => setOpen(false)} />
             <motion.div
-              initial={{ opacity: 0, y: -4, scale: 0.97 }}
+              initial={{ opacity: 0, y: -4, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -4, scale: 0.97 }}
-              transition={{ duration: 0.15 }}
-              className="absolute top-full mt-1.5 left-0 w-[260px] max-h-[320px] overflow-y-auto bg-[#111218] ring-1 ring-white/[0.08] rounded-xl shadow-[0_16px_48px_rgba(0,0,0,0.6)] z-[100] hide-scrollbar backdrop-blur-xl"
+              exit={{ opacity: 0, y: -4, scale: 0.98 }}
+              transition={{ duration: 0.14 }}
+              className={cn(
+                'absolute top-full mt-2 w-[272px] max-w-[calc(100vw-2rem)] surface-refractive rounded-xl z-[100] overflow-hidden flex flex-col max-h-[340px]',
+                isA ? 'left-0' : 'right-0 sm:left-auto sm:right-0'
+              )}
             >
-              <div className="sticky top-0 px-3 py-2 bg-[#111218]/90 backdrop-blur-sm border-b border-white/[0.04]">
-                <span className="text-[8px] font-black uppercase tracking-[0.2em] text-white/20">Select Model {side.toUpperCase()}</span>
+              <div className="flex items-center gap-2 px-3 h-10 border-b border-white/[0.07] shrink-0">
+                <Search className="w-3.5 h-3.5 text-[#6E6E82] shrink-0" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={`Search model ${side.toUpperCase()}...`}
+                  className="flex-1 bg-transparent text-[12.5px] text-[#F4F4F6] placeholder:text-[#6E6E82] focus:outline-none"
+                />
               </div>
-              {AI_MODELS.map(m => (
-                <button
-                  key={m.id}
-                  onClick={() => { onSelect(m); setOpen(false); vibrate(10); }}
-                  className={cn(
-                    "w-full flex items-center gap-2.5 px-3 py-2.5 text-left transition-colors border-b border-white/[0.02] last:border-0",
-                    m.id === model.id
-                      ? (isA ? "bg-blue-500/10 text-blue-300" : "bg-violet-500/10 text-violet-300")
-                      : "text-white/50 hover:bg-white/[0.03] hover:text-white/70"
-                  )}
-                >
-                  <span className="text-[11px] font-semibold truncate flex-1">{m.label}</span>
-                  {m.badge && (
-                    <span className="text-[7px] font-black uppercase px-1.5 py-0.5 rounded-md bg-white/[0.04] text-white/25 ring-1 ring-white/[0.04]">{m.badge}</span>
-                  )}
-                </button>
-              ))}
+              <div className="overflow-y-auto p-1.5 space-y-0.5 hide-scrollbar">
+                {filtered.length === 0 ? (
+                  <p className="py-6 text-center text-[12px] text-[#6E6E82]">
+                    No matching models
+                  </p>
+                ) : (
+                  filtered.map((m) => {
+                    const selected = m.id === model.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          onSelect(m);
+                          setOpen(false);
+                          vibrate(10);
+                        }}
+                        className={cn(
+                          'w-full flex flex-col px-2.5 py-2 rounded-lg text-left transition-colors',
+                          selected
+                            ? 'bg-[#6D7CFF]/15 text-[#F4F4F6]'
+                            : 'text-[#C8C8DA] hover:bg-white/[0.05] hover:text-[#F4F4F6]'
+                        )}
+                      >
+                        <span className="text-[12.5px] font-medium truncate">
+                          {m.label}
+                        </span>
+                        <span className="text-[11px] text-[#6E6E82] font-mono truncate">
+                          {m.modelStr}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
             </motion.div>
           </>
         )}
@@ -81,59 +155,90 @@ function ModelPicker({ model, onSelect, side }: { model: AIModel; onSelect: (m: 
   );
 }
 
-// ─── Response Card ────────────────────────────────────────────────
-function ResponseCard({ content, model, time, side, isWinner, isStreaming }: {
-  content: string; model: AIModel; time: number; side: 'a' | 'b'; isWinner: boolean; isStreaming: boolean;
+function ResponseCard({
+  content,
+  model,
+  time,
+  side,
+  isWinner,
+  isStreaming,
+  isError,
+}: {
+  content: string;
+  model: AIModel;
+  time: number;
+  side: 'a' | 'b';
+  isWinner: boolean;
+  isStreaming: boolean;
+  isError?: boolean;
 }) {
   const isA = side === 'a';
   return (
-    <div className={cn(
-      "rounded-2xl overflow-hidden transition-all ring-1",
-      isWinner ? "ring-emerald-500/25 shadow-[0_0_24px_rgba(16,185,129,0.06)]" : "ring-white/[0.05]",
-    )}>
-      {/* Card Header */}
-      <div className={cn(
-        "flex items-center justify-between px-3.5 py-2.5 border-b",
-        isA ? "bg-blue-500/[0.04] border-blue-500/[0.06]" : "bg-violet-500/[0.04] border-violet-500/[0.06]"
-      )}>
-        <div className="flex items-center gap-2">
-          <div className={cn(
-            "w-6 h-6 rounded-lg flex items-center justify-center text-[9px] font-black",
-            isA ? "bg-blue-500/15 text-blue-400 ring-1 ring-blue-500/20" : "bg-violet-500/15 text-violet-400 ring-1 ring-violet-500/20"
-          )}>
+    <div
+      className={cn(
+        'surface-glass rounded-2xl overflow-hidden transition-colors flex flex-col h-full',
+        isWinner
+          ? 'border-[#34D399]/40'
+          : isError
+            ? 'border-[#FB7185]/35'
+            : 'border-white/[0.08]'
+      )}
+    >
+      <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/[0.07] bg-white/[0.015]">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span
+            className={cn(
+              'w-6 h-6 rounded-md flex items-center justify-center text-[11px] font-semibold shrink-0',
+              isA
+                ? 'bg-[#6D7CFF]/18 text-[#A5B0FF] border border-[#6D7CFF]/30'
+                : 'bg-white/[0.08] text-[#E2E2EC] border border-white/[0.12]'
+            )}
+          >
             {isA ? 'A' : 'B'}
-          </div>
-          <div>
-            <span className={cn("text-[10px] font-bold", isA ? "text-blue-300/80" : "text-violet-300/80")}>{model.label}</span>
-            {model.badge && <span className="ml-1.5 text-[7px] font-black text-white/15 uppercase">{model.badge}</span>}
-          </div>
+          </span>
+          <span className="text-[13px] font-medium text-[#F4F4F6] truncate">
+            {model.label.split(' (')[0]}
+          </span>
         </div>
-        <div className="flex items-center gap-1.5">
-          {isWinner && <Crown className="w-3 h-3 text-amber-400" />}
-          {time > 0 && (
-            <div className="flex items-center gap-1 text-[9px] text-white/20 font-mono">
-              <Timer className="w-3 h-3" />
-              {(time / 1000).toFixed(1)}s
-            </div>
+        <div className="flex items-center gap-2 shrink-0 text-[12px] font-mono tabular-nums text-[#A1A1B5]">
+          {isWinner && (
+            <span className="flex items-center gap-1 text-[#34D399] font-sans font-medium">
+              <Crown className="w-3.5 h-3.5" /> Winner
+            </span>
           )}
-          {isStreaming && <div className={cn("w-1.5 h-1.5 rounded-full animate-pulse", isA ? "bg-blue-400" : "bg-violet-400")} />}
+          {time > 0 && (
+            <span className="flex items-center gap-1 text-[#6E6E82]">
+              <Timer className="w-3.5 h-3.5" />
+              {(time / 1000).toFixed(1)}s
+            </span>
+          )}
+          {isStreaming && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#8491FF]" />}
         </div>
       </div>
-      {/* Card Body */}
-      <div className="p-4 bg-[#0a0b10] min-h-[80px] max-h-[450px] overflow-y-auto hide-scrollbar">
+
+      <div className="p-4 sm:p-5 flex-1 min-h-[120px] max-h-[480px] overflow-y-auto hide-scrollbar">
         {content ? (
-          <div className="text-[13px]">
-            <MessageContent content={content} isCodex={false} onOpenArtifact={() => {}} />
-            {isStreaming && <motion.span animate={{ opacity: [1, 0] }} transition={{ duration: 0.5, repeat: Infinity }} className={cn("inline-block w-[2px] h-4 ml-0.5", isA ? "bg-blue-400" : "bg-violet-400")} />}
-          </div>
-        ) : (
-          <div className="flex items-center gap-2 py-4 justify-center">
-            <div className="flex gap-1">
-              {[0, 1, 2].map(i => (
-                <div key={i} className={cn("w-1.5 h-1.5 rounded-full animate-bounce", isA ? "bg-blue-400/40" : "bg-violet-400/40")} style={{ animationDelay: `${i * 150}ms` }} />
-              ))}
+          isError ? (
+            <div className="flex items-start gap-2.5 text-[13px] text-[#FECDD3] bg-[#FB7185]/10 border border-[#FB7185]/25 rounded-xl p-3.5">
+              <AlertCircle className="w-4 h-4 text-[#FB7185] shrink-0 mt-0.5" />
+              <span className="break-words">{content}</span>
             </div>
-            <span className="text-[10px] text-white/15 font-medium">Thinking...</span>
+          ) : (
+            <div className="text-[13.5px]">
+              <MessageContent content={content} isCodex={false} onOpenArtifact={() => {}} />
+              {isStreaming && (
+                <motion.span
+                  animate={{ opacity: [1, 0] }}
+                  transition={{ duration: 0.5, repeat: Infinity }}
+                  className="inline-block w-[2px] h-4 ml-0.5 align-middle bg-[#8491FF]"
+                />
+              )}
+            </div>
+          )
+        ) : (
+          <div className="flex items-center justify-center gap-2.5 py-10 text-[13px] text-[#6E6E82]">
+            <Loader2 className="w-4 h-4 animate-spin text-[#8491FF]" />
+            <span>Generating response...</span>
           </div>
         )}
       </div>
@@ -141,10 +246,32 @@ function ResponseCard({ content, model, time, side, isWinner, isStreaming }: {
   );
 }
 
-// ─── Main Component ───────────────────────────────────────────────
-export function DualLLMChat({ currentModel, setShowModelSelector }: { currentModel: AIModel; setShowModelSelector: (v: boolean) => void }) {
-  const [modelA, setModelA] = useState<AIModel>(AI_MODELS[0]);
-  const [modelB, setModelB] = useState<AIModel>(AI_MODELS.length > 1 ? AI_MODELS[1] : AI_MODELS[0]);
+const STARTER_PROMPTS = [
+  'Compare REST vs GraphQL for a mobile app backend',
+  'Explain quantum entanglement in 3 simple analogies',
+  'Write a clean TypeScript debounce hook with cleanup',
+];
+
+export function DualLLMChat({
+  currentModel,
+}: {
+  currentModel: AIModel;
+  setShowModelSelector: (v: boolean) => void;
+}) {
+  const [modelA, setModelA] = useState<AIModel>(() => {
+    return (
+      AI_MODELS.find((m) => m.id === currentModel?.id) ||
+      AI_MODELS.find((m) => m.id === 'gpt-6-astra') ||
+      AI_MODELS[0]
+    );
+  });
+  const [modelB, setModelB] = useState<AIModel>(() => {
+    const pick =
+      AI_MODELS.find((m) => m.id === 'onesearch-claude-sonnet-4-5') ||
+      AI_MODELS.find((m) => m.id !== (currentModel?.id || AI_MODELS[0]?.id)) ||
+      AI_MODELS[0];
+    return pick;
+  });
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [streamA, setStreamA] = useState('');
@@ -158,7 +285,10 @@ export function DualLLMChat({ currentModel, setShowModelSelector }: { currentMod
   const endRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [rounds, streamA, streamB]);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: loading ? 'auto' : 'smooth' });
+  }, [rounds.length, streamA, streamB, loading]);
+
   useEffect(() => {
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
@@ -166,95 +296,159 @@ export function DualLLMChat({ currentModel, setShowModelSelector }: { currentMod
     }
   }, [input]);
 
-  const handleSend = async () => {
-    const text = input.trim();
+  const handleSwapModels = () => {
+    vibrate(15);
+    setModelA(modelB);
+    setModelB(modelA);
+  };
+
+  const handleSend = async (override?: string) => {
+    const text = (override ?? input).trim();
     if (!text || loading) return;
-    vibrate(30);
+    vibrate(25);
     setInput('');
     setLoading(true);
-    setStreamA(''); setStreamB('');
-    setDoneA(false); setDoneB(false);
+    setStreamA('');
+    setStreamB('');
+    setDoneA(false);
+    setDoneB(false);
 
     const msgs = [{ role: 'user', content: text }];
     const startTime = Date.now();
-    let resultA = '', resultB = '';
-    let timeA = 0, timeB = 0;
+    let resultA = '';
+    let resultB = '';
+    let errorA = false;
+    let errorB = false;
+    let timeA = 0;
+    let timeB = 0;
 
-    const pA = aiChat(msgs, (chunk) => {
-      setStreamA(chunk.replace(/<think>[\s\S]*?<\/think>/g, '').trimStart());
-    }, modelA).then(r => { resultA = r.replace(/<think>[\s\S]*?<\/think>/g, '').trim(); timeA = Date.now() - startTime; setDoneA(true); }).catch(() => { resultA = '⚠️ Error'; timeA = Date.now() - startTime; setDoneA(true); });
+    const pA = aiChat(
+      msgs,
+      (chunk) => {
+        setStreamA(chunk.replace(/<think>[\s\S]*?<\/think>/g, '').trimStart());
+      },
+      modelA
+    )
+      .then((r) => {
+        resultA = r.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+        timeA = Date.now() - startTime;
+        setDoneA(true);
+      })
+      .catch((err: any) => {
+        errorA = true;
+        resultA = err?.message || 'Model failed to respond.';
+        timeA = Date.now() - startTime;
+        setDoneA(true);
+      });
 
-    const pB = aiChat(msgs, (chunk) => {
-      setStreamB(chunk.replace(/<think>[\s\S]*?<\/think>/g, '').trimStart());
-    }, modelB).then(r => { resultB = r.replace(/<think>[\s\S]*?<\/think>/g, '').trim(); timeB = Date.now() - startTime; setDoneB(true); }).catch(() => { resultB = '⚠️ Error'; timeB = Date.now() - startTime; setDoneB(true); });
+    const pB = aiChat(
+      msgs,
+      (chunk) => {
+        setStreamB(chunk.replace(/<think>[\s\S]*?<\/think>/g, '').trimStart());
+      },
+      modelB
+    )
+      .then((r) => {
+        resultB = r.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+        timeB = Date.now() - startTime;
+        setDoneB(true);
+      })
+      .catch((err: any) => {
+        errorB = true;
+        resultB = err?.message || 'Model failed to respond.';
+        timeB = Date.now() - startTime;
+        setDoneB(true);
+      });
 
     await Promise.allSettled([pA, pB]);
-    setRounds(prev => [...prev, { prompt: text, responseA: resultA, responseB: resultB, modelA, modelB, timeA, timeB, winner: null }]);
-    setStreamA(''); setStreamB('');
+    setRounds((prev) => [
+      ...prev,
+      { prompt: text, responseA: resultA, responseB: resultB, errorA, errorB, modelA, modelB, timeA, timeB, winner: null },
+    ]);
+    setStreamA('');
+    setStreamB('');
     setLoading(false);
   };
 
   const vote = (ri: number, w: 'a' | 'b' | 'tie') => {
-    vibrate(40);
-    if (w === 'a') setScoreA(s => s + 1);
-    else if (w === 'b') setScoreB(s => s + 1);
-    setRounds(prev => prev.map((r, i) => i === ri ? { ...r, winner: w } : r));
+    vibrate(30);
+    if (w === 'a') setScoreA((s) => s + 1);
+    else if (w === 'b') setScoreB((s) => s + 1);
+    setRounds((prev) => prev.map((r, i) => (i === ri ? { ...r, winner: w } : r)));
   };
 
   const isLanding = rounds.length === 0 && !loading;
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
-      {/* Header */}
-      <div className="shrink-0 px-4 sm:px-6 py-3.5 border-b border-white/[0.04] bg-[#08090f]/80 backdrop-blur-xl">
-        <div className="max-w-5xl mx-auto">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-orange-500/15 to-red-500/15 ring-1 ring-orange-500/15 flex items-center justify-center">
-                <Swords className="w-4 h-4 text-orange-400/80" />
-              </div>
-              <div>
-                <h2 className="text-[13px] font-bold text-white/80 tracking-tight">Arena</h2>
-                <p className="text-[9px] text-white/20 font-medium">Compare models side-by-side</p>
-              </div>
-              {(scoreA > 0 || scoreB > 0) && (
-                <div className="flex items-center gap-2 ml-3 px-2.5 py-1 rounded-lg bg-white/[0.03] ring-1 ring-white/[0.04]">
-                  <span className="text-[9px] font-bold text-blue-300">{scoreA}</span>
-                  <span className="text-[8px] text-white/15">—</span>
-                  <span className="text-[9px] font-bold text-violet-300">{scoreB}</span>
-                </div>
-              )}
+      {/* Toolbar header */}
+      <div className="shrink-0 px-4 sm:px-6 py-3.5 border-b border-white/[0.065] bg-[#09090C]/80 backdrop-blur-xl z-20">
+        <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-[#6D7CFF]/12 border border-[#6D7CFF]/25 flex items-center justify-center shrink-0">
+              <Swords className="w-4 h-4 text-[#A5B0FF]" />
             </div>
-            <div className="flex items-center gap-2">
-              <ModelPicker model={modelA} onSelect={setModelA} side="a" />
-              <div className="w-6 h-6 rounded-full bg-white/[0.03] ring-1 ring-white/[0.05] flex items-center justify-center">
-                <span className="text-[8px] font-black text-white/15">VS</span>
-              </div>
-              <ModelPicker model={modelB} onSelect={setModelB} side="b" />
+            <div>
+              <h1 className="text-[15px] font-semibold text-[#F4F4F6] tracking-tight">
+                Model Arena
+              </h1>
+              <p className="text-[12px] text-[#6E6E82] tabular-nums">
+                Side-by-side comparison
+                {(scoreA > 0 || scoreB > 0) && (
+                  <>
+                    <span className="mx-1.5" aria-hidden="true">·</span>
+                    <span className="text-[#A5B0FF] font-mono">A {scoreA}</span>
+                    <span className="mx-1 text-[#6E6E82]">–</span>
+                    <span className="text-[#E2E2EC] font-mono">B {scoreB}</span>
+                  </>
+                )}
+              </p>
             </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <ModelPicker model={modelA} onSelect={setModelA} side="a" />
+            <button
+              type="button"
+              onClick={handleSwapModels}
+              title="Swap models"
+              aria-label="Swap models"
+              className="w-8 h-8 rounded-lg border border-white/[0.09] bg-[#15151B] hover:bg-white/[0.08] text-[#A1A1B5] hover:text-[#F4F4F6] flex items-center justify-center transition-colors"
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5" />
+            </button>
+            <ModelPicker model={modelB} onSelect={setModelB} side="b" />
           </div>
         </div>
       </div>
 
-      {/* Messages Area */}
+      {/* Main arena area */}
       <div className="flex-1 overflow-y-auto hide-scrollbar px-4 sm:px-6 py-6">
-        <div className="max-w-5xl mx-auto space-y-8">
-          {/* Landing */}
+        <div className="max-w-6xl mx-auto space-y-8">
           {isLanding && (
-            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col items-center justify-center text-center py-20 space-y-5">
-              <div className="relative">
-                <div className="w-20 h-20 rounded-[22px] bg-gradient-to-br from-orange-500/8 to-red-600/8 ring-1 ring-white/[0.04] flex items-center justify-center">
-                  <Swords className="w-9 h-9 text-orange-400/40" />
-                </div>
-                <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-indigo-500/20 ring-1 ring-indigo-500/30 flex items-center justify-center">
-                  <Zap className="w-3 h-3 text-indigo-400" />
-                </div>
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2 }}
+              className="flex flex-col items-center justify-center text-center py-14 sm:py-20 space-y-4"
+            >
+              <div className="w-12 h-12 rounded-2xl bg-[#6D7CFF]/12 border border-[#6D7CFF]/30 flex items-center justify-center shadow-[0_12px_32px_-12px_rgba(109,124,255,0.45)]">
+                <Swords className="w-5 h-5 text-[#A5B0FF]" />
               </div>
-              <h2 className="text-3xl sm:text-4xl font-serif font-medium text-white/70 tracking-tight">Battle Arena</h2>
-              <p className="text-[13px] text-white/25 max-w-md leading-relaxed">Pick two models above and send a prompt. Both will respond simultaneously — then you decide the winner.</p>
-              <div className="flex flex-wrap gap-2 mt-4 justify-center">
-                {['Write a poem about space', 'Explain recursion simply', 'Build a React counter'].map((s, i) => (
-                  <button key={i} onClick={() => setInput(s)} className="px-3.5 py-2 text-[11px] font-medium text-white/25 bg-white/[0.02] ring-1 ring-white/[0.04] rounded-xl hover:bg-white/[0.05] hover:text-white/50 transition-all">
+              <h2 className="text-[clamp(1.75rem,3.4vw,2.5rem)] font-semibold tracking-[-0.025em] text-gradient-landing [text-wrap:balance]">
+                Compare two models live
+              </h2>
+              <p className="text-[14.5px] text-[#A1A1B5] max-w-md leading-relaxed">
+                Send a single prompt to both models simultaneously, inspect speed and quality, and pick the winner.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-4 w-full max-w-3xl">
+                {STARTER_PROMPTS.map((s, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => handleSend(s)}
+                    className="surface-glass hover:border-[#6D7CFF]/35 rounded-xl p-3.5 text-left text-[13px] text-[#C8C8DA] hover:text-[#F4F4F6] transition-colors"
+                  >
                     {s}
                   </button>
                 ))}
@@ -262,84 +456,118 @@ export function DualLLMChat({ currentModel, setShowModelSelector }: { currentMod
             </motion.div>
           )}
 
-          {/* Rounds */}
           {rounds.map((round, ri) => (
-            <motion.div key={ri} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
-              {/* User prompt */}
+            <motion.div
+              key={ri}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="space-y-4"
+            >
               <div className="flex justify-end">
-                <div className="max-w-[80%] bg-indigo-600 text-white px-4 py-2.5 rounded-2xl rounded-tr-md text-[13px] font-medium shadow-lg shadow-indigo-500/10">
+                <div className="max-w-[85%] sm:max-w-[70%] surface-glass border-[#6D7CFF]/25 text-[#F4F4F6] px-4 py-3 rounded-2xl rounded-br-md text-[14px]">
                   {round.prompt}
                 </div>
               </div>
 
-              {/* Mobile tab switch */}
-              <div className="flex sm:hidden gap-1.5">
-                {(['a', 'b'] as const).map(s => (
-                  <button key={s} onClick={() => setMobileTab(s)} className={cn(
-                    "flex-1 py-2 rounded-lg text-[10px] font-bold transition-all ring-1",
-                    mobileTab === s
-                      ? (s === 'a' ? "bg-blue-500/10 text-blue-300 ring-blue-500/20" : "bg-violet-500/10 text-violet-300 ring-violet-500/20")
-                      : "bg-white/[0.02] text-white/20 ring-white/[0.04]"
-                  )}>
-                    {s === 'a' ? round.modelA.label.split(' ')[0] : round.modelB.label.split(' ')[0]}
-                    {round.winner === s && ' 🏆'}
+              {/* Mobile switcher */}
+              <div className="flex sm:hidden gap-1.5 p-1 bg-[#0E0E12] rounded-xl border border-white/[0.07]">
+                {(['a', 'b'] as const).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setMobileTab(s)}
+                    className={cn(
+                      'flex-1 py-2 rounded-lg text-[12px] font-medium transition-colors truncate px-2',
+                      mobileTab === s
+                        ? 'bg-[#6D7CFF]/18 text-[#F4F4F6]'
+                        : 'text-[#A1A1B5]'
+                    )}
+                  >
+                    {s.toUpperCase()} · {(s === 'a' ? round.modelA : round.modelB).label.split(' ')[0]}
                   </button>
                 ))}
               </div>
 
-              {/* Responses */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
                 <div className={cn(mobileTab !== 'a' && 'hidden sm:block')}>
-                  <ResponseCard content={round.responseA} model={round.modelA} time={round.timeA} side="a" isWinner={round.winner === 'a'} isStreaming={false} />
+                  <ResponseCard
+                    content={round.responseA}
+                    model={round.modelA}
+                    time={round.timeA}
+                    side="a"
+                    isWinner={round.winner === 'a'}
+                    isStreaming={false}
+                    isError={round.errorA}
+                  />
                 </div>
                 <div className={cn(mobileTab !== 'b' && 'hidden sm:block')}>
-                  <ResponseCard content={round.responseB} model={round.modelB} time={round.timeB} side="b" isWinner={round.winner === 'b'} isStreaming={false} />
+                  <ResponseCard
+                    content={round.responseB}
+                    model={round.modelB}
+                    time={round.timeB}
+                    side="b"
+                    isWinner={round.winner === 'b'}
+                    isStreaming={false}
+                    isError={round.errorB}
+                  />
                 </div>
               </div>
 
-              {/* Voting */}
               {round.winner === null ? (
-                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3 }} className="flex items-center justify-center gap-2 py-1">
+                <div className="flex items-center justify-center gap-2 pt-1 flex-wrap">
                   {[
-                    { w: 'a' as const, label: 'A wins', cls: 'bg-blue-500/[0.06] ring-blue-500/15 text-blue-300 hover:bg-blue-500/[0.12]' },
-                    { w: 'tie' as const, label: 'Tie', cls: 'bg-white/[0.03] ring-white/[0.06] text-white/30 hover:bg-white/[0.06]' },
-                    { w: 'b' as const, label: 'B wins', cls: 'bg-violet-500/[0.06] ring-violet-500/15 text-violet-300 hover:bg-violet-500/[0.12]' },
-                  ].map(v => (
-                    <button key={v.w} onClick={() => vote(ri, v.w)} className={cn("flex items-center gap-1.5 px-4 py-2 rounded-xl text-[10px] font-bold ring-1 transition-all", v.cls)}>
-                      {v.w === 'tie' ? <Equal className="w-3 h-3" /> : <ThumbsUp className="w-3 h-3" />}
+                    { w: 'a' as const, label: 'Model A wins' },
+                    { w: 'tie' as const, label: 'Tie' },
+                    { w: 'b' as const, label: 'Model B wins' },
+                  ].map((v) => (
+                    <button
+                      key={v.w}
+                      type="button"
+                      onClick={() => vote(ri, v.w)}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[12.5px] font-medium surface-glass hover:border-[#6D7CFF]/35 text-[#E2E2EC] hover:text-white transition-colors"
+                    >
+                      {v.w === 'tie' ? <Equal className="w-3.5 h-3.5" /> : <ThumbsUp className="w-3.5 h-3.5" />}
                       {v.label}
                     </button>
                   ))}
-                </motion.div>
+                </div>
               ) : (
-                <div className="flex items-center justify-center gap-1.5 text-[9px] font-bold text-white/15 py-0.5">
+                <div className="flex items-center justify-center gap-1.5 text-[12.5px] text-[#A1A1B5]">
                   {round.winner === 'tie' ? (
-                    <><Equal className="w-3 h-3" /> Draw</>
+                    <>
+                      <Equal className="w-3.5 h-3.5" /> Marked as a tie
+                    </>
                   ) : (
-                    <><Trophy className="w-3 h-3 text-amber-400/60" /> {round.winner === 'a' ? round.modelA.label : round.modelB.label} wins</>
+                    <>
+                      <Trophy className="w-3.5 h-3.5 text-[#34D399]" />
+                      <span>
+                        {round.winner === 'a' ? round.modelA.label : round.modelB.label} won this round
+                      </span>
+                    </>
                   )}
                 </div>
               )}
             </motion.div>
           ))}
 
-          {/* Live streaming */}
           {loading && (
             <div className="space-y-3">
-              <div className="flex sm:hidden gap-1.5">
-                {(['a', 'b'] as const).map(s => (
-                  <button key={s} onClick={() => setMobileTab(s)} className={cn(
-                    "flex-1 py-2 rounded-lg text-[10px] font-bold transition-all ring-1",
-                    mobileTab === s
-                      ? (s === 'a' ? "bg-blue-500/10 text-blue-300 ring-blue-500/20" : "bg-violet-500/10 text-violet-300 ring-violet-500/20")
-                      : "bg-white/[0.02] text-white/20 ring-white/[0.04]"
-                  )}>
-                    {s === 'a' ? modelA.label.split(' ')[0] : modelB.label.split(' ')[0]}
-                    {(s === 'a' ? doneA : doneB) ? ' ✓' : ' ...'}
+              <div className="flex sm:hidden gap-1.5 p-1 bg-[#0E0E12] rounded-xl border border-white/[0.07]">
+                {(['a', 'b'] as const).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setMobileTab(s)}
+                    className={cn(
+                      'flex-1 py-2 rounded-lg text-[12px] font-medium transition-colors truncate px-2',
+                      mobileTab === s ? 'bg-[#6D7CFF]/18 text-[#F4F4F6]' : 'text-[#A1A1B5]'
+                    )}
+                  >
+                    {s.toUpperCase()} · {(s === 'a' ? doneA : doneB) ? 'Done' : 'Streaming'}
                   </button>
                 ))}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
                 <div className={cn(mobileTab !== 'a' && 'hidden sm:block')}>
                   <ResponseCard content={streamA} model={modelA} time={0} side="a" isWinner={false} isStreaming={!doneA} />
                 </div>
@@ -350,42 +578,42 @@ export function DualLLMChat({ currentModel, setShowModelSelector }: { currentMod
             </div>
           )}
 
-          <div ref={endRef} className="h-[180px]" />
+          <div ref={endRef} className="h-12" />
         </div>
       </div>
 
-      {/* Input */}
-      <div className="shrink-0 border-t border-white/[0.04] bg-gradient-to-t from-[#0b0c14] via-[#0b0c14]/95 to-transparent px-4 sm:px-6 py-4">
+      {/* Composer */}
+      <div className="shrink-0 border-t border-white/[0.065] bg-[#09090C]/90 backdrop-blur-xl px-4 sm:px-6 py-4">
         <div className="max-w-4xl mx-auto">
-          <div className="relative">
-            <div className="absolute -inset-[1px] rounded-2xl bg-gradient-to-b from-white/[0.06] to-transparent pointer-events-none" />
-            <div className="relative rounded-2xl bg-[#1a1b22] ring-1 ring-white/[0.06] shadow-[0_2px_20px_rgba(0,0,0,0.3)]">
-              <textarea
-                ref={textareaRef}
-                value={input}
-                onChange={e => setInput(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
-                placeholder="Battle prompt — same message goes to both models..."
-                rows={1}
-                className="w-full bg-transparent px-4 pt-3 pb-10 text-[13px] text-white/80 placeholder:text-white/15 focus:outline-none resize-none hide-scrollbar"
-              />
-              <div className="absolute bottom-2.5 right-3">
-                <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.92 }}
-                  onClick={handleSend}
-                  disabled={loading || !input.trim()}
-                  className={cn(
-                    "w-8 h-8 rounded-xl flex items-center justify-center transition-all",
-                    input.trim() && !loading
-                      ? "bg-indigo-600 text-white shadow-lg shadow-indigo-500/25"
-                      : "bg-white/[0.04] text-white/15"
-                  )}
-                >
-                  <ArrowUp className="w-4 h-4" />
-                </motion.button>
-              </div>
-            </div>
+          <div className="surface-refractive iris-ring rounded-2xl flex items-end gap-2 p-2 transition-all duration-150">
+            <textarea
+              ref={textareaRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSend();
+                }
+              }}
+              placeholder="Send a prompt to both models..."
+              rows={1}
+              className="flex-1 bg-transparent px-3 py-2 text-[14.5px] text-[#F4F4F6] placeholder:text-[#6E6E82] focus:outline-none resize-none hide-scrollbar min-h-[42px]"
+            />
+            <button
+              type="button"
+              onClick={() => handleSend()}
+              disabled={loading || !input.trim()}
+              aria-label="Run comparison"
+              className={cn(
+                'w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors',
+                input.trim() && !loading
+                  ? 'bg-[#6D7CFF] hover:bg-[#8491FF] text-[#09090C]'
+                  : 'bg-white/[0.06] text-[#6E6E82]'
+              )}
+            >
+              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowUp className="w-4 h-4" strokeWidth={2.4} />}
+            </button>
           </div>
         </div>
       </div>

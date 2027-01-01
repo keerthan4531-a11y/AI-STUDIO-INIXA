@@ -1,7 +1,7 @@
 "use client";
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Menu, X, ChevronDown, Sparkles, MoreHorizontal } from 'lucide-react';
+import { Menu, X, ChevronDown } from 'lucide-react';
 import { ChatInterface } from './components/ChatInterface';
 import { VideoGenerator, ImageGenerator } from './components/Generators';
 import { ProfileScreen } from './components/ProfileScreen';
@@ -11,7 +11,7 @@ import { ModelSelector } from './components/ModelSelector';
 import { DesktopSidebar, MobileSidebar, type TabType } from './components/Sidebar';
 import { InixaLogo } from './components/Logos';
 import { vibrate } from './utils/helpers';
-import { getSelectedModel, setSelectedModel, type AIModel } from './api/aiEngine';
+import { getSelectedModel, setSelectedModel } from './api/aiEngine';
 import { DeveloperConsole } from './components/DeveloperConsole';
 import VoiceAssistant from './components/VoiceAssistant';
 import { DeepResearchAgent } from './components/DeepResearchAgent';
@@ -32,7 +32,10 @@ export default function App() {
   const [user, setUser] = useState<UserData | null>(() => {
     try {
       const saved = localStorage.getItem('inixa_user');
-      if (saved) { const parsed = JSON.parse(saved); if (parsed?.name) return parsed; }
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed?.name) return parsed;
+      }
     } catch {}
     return null;
   });
@@ -41,67 +44,97 @@ export default function App() {
   const [chatKey, setChatKey] = useState(0);
 
   const [chatSessions, setChatSessions] = useState<ChatSession[]>(() => {
-    try { return JSON.parse(localStorage.getItem('inixa_chat_sessions') || '[]'); } catch { return []; }
+    try {
+      return JSON.parse(localStorage.getItem('inixa_chat_sessions') || '[]');
+    } catch {
+      return [];
+    }
   });
-  const [activeSessionId, setActiveSessionId] = useState<string | null>(
-    () => { try { const s = localStorage.getItem('inixa_chat_sessions'); if (s) { const p = JSON.parse(s); if (p.length > 0) return p[0].id; } } catch {} return null; }
-  );
-
-  const [lowPowerMode] = useState(() => {
-    const saved = localStorage.getItem('inixa_low_power');
-    return saved === null ? true : saved === 'true';
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(() => {
+    try {
+      const s = localStorage.getItem('inixa_chat_sessions');
+      if (s) {
+        const p = JSON.parse(s);
+        if (p.length > 0) return p[0].id;
+      }
+    } catch {}
+    return null;
   });
 
-  const toggleSidebar = () => { vibrate(40); setShowSidebar(!showSidebar); };
+  // Global Cmd+K / Ctrl+K shortcut to switch models quickly
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (user) setShowModelSelector((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [user]);
+
+  const toggleSidebar = () => {
+    vibrate(30);
+    setShowSidebar((prev) => !prev);
+  };
 
   const handleNewChat = () => {
-    vibrate(60);
+    vibrate(40);
     const newId = Date.now().toString();
     const sessionType: 'chat' | 'pdf' = activeTab === 'pdf' ? 'pdf' : 'chat';
-    const newSession: ChatSession = { id: newId, title: 'New conversation', updatedAt: Date.now(), type: sessionType };
+    const newSession: ChatSession = {
+      id: newId,
+      title: 'New conversation',
+      updatedAt: Date.now(),
+      type: sessionType,
+    };
     const updated = [newSession, ...chatSessions];
     setChatSessions(updated);
     localStorage.setItem('inixa_chat_sessions', JSON.stringify(updated));
     setActiveSessionId(newId);
-    setChatKey(prev => prev + 1);
+    setChatKey((prev) => prev + 1);
     setShowSidebar(false);
   };
 
   const handleDeleteSession = (id: string) => {
-    vibrate(80);
-    const updated = chatSessions.filter(s => s.id !== id);
+    vibrate(60);
+    const updated = chatSessions.filter((s) => s.id !== id);
     setChatSessions(updated);
     localStorage.setItem('inixa_chat_sessions', JSON.stringify(updated));
     localStorage.removeItem(`inixa_chat_${id}`);
-    
+
     if (activeSessionId === id) {
       setActiveSessionId(null);
-      setChatKey(prev => prev + 1);
+      setChatKey((prev) => prev + 1);
     }
   };
 
   const handleSelectSession = (id: string) => {
-    vibrate(30);
-    const session = chatSessions.find(s => s.id === id);
-    if (session?.type === 'pdf') {
-      setActiveTab('pdf');
-    } else {
-      setActiveTab('chat');
-    }
+    vibrate(25);
+    const session = chatSessions.find((s) => s.id === id);
+    setActiveTab(session?.type === 'pdf' ? 'pdf' : 'chat');
     setActiveSessionId(id);
-    setChatKey(prev => prev + 1);
+    setChatKey((prev) => prev + 1);
     setShowSidebar(false);
   };
 
-  const handleLogin = (data: UserData) => { localStorage.setItem('inixa_user', JSON.stringify(data)); setUser(data); vibrate(50); };
-  const handleLogout = () => { localStorage.removeItem('inixa_user'); setUser(null); vibrate(100); };
-  const handleTabChange = (t: TabType) => { 
-    vibrate(30); 
+  const handleLogin = (data: UserData) => {
+    localStorage.setItem('inixa_user', JSON.stringify(data));
+    setUser(data);
+    vibrate(40);
+  };
+  const handleLogout = () => {
+    localStorage.removeItem('inixa_user');
+    setUser(null);
+    vibrate(60);
+  };
+  const handleTabChange = (t: TabType) => {
+    vibrate(20);
     if (activeTab !== t && (t === 'chat' || t === 'pdf')) {
       setActiveSessionId(null);
-      setChatKey(prev => prev + 1);
+      setChatKey((prev) => prev + 1);
     }
-    setActiveTab(t); 
+    setActiveTab(t);
   };
 
   const sidebarProps = {
@@ -119,61 +152,58 @@ export default function App() {
   };
 
   return (
-    <div className="h-[100dvh] bg-[#030712] text-white flex relative tracking-tight selection:bg-indigo-500/30 overflow-hidden font-sans">
-      {/* Static Premium Glass Background */}
-      <div className="fixed inset-0 overflow-hidden pointer-events-none z-0 bg-[#030712]">
-        <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] bg-indigo-500/10 blur-[150px] rounded-full" />
-        <div className="absolute bottom-[-20%] right-[-10%] w-[60%] h-[60%] bg-purple-500/10 blur-[150px] rounded-full" />
-        <div className="absolute top-[30%] right-[20%] w-[40%] h-[40%] bg-blue-500/5 blur-[150px] rounded-full" />
-        <div className="absolute inset-0 bg-[url('data:image/svg+xml,%3Csvg viewBox=%220 0 200 200%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cfilter id=%22noiseFilter%22%3E%3CfeTurbulence type=%22fractalNoise%22 baseFrequency=%220.65%22 numOctaves=%223%22 stitchTiles=%22stitch%22/%3E%3C/filter%3E%3Crect width=%22100%25%22 height=%22100%25%22 filter=%22url(%23noiseFilter)%22/%3E%3C/svg%3E')] opacity-[0.035] mix-blend-overlay" />
-      </div>
-
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap');
-        body { font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; background-color: #030712; }
-        .font-serif { font-family: 'Playfair Display', serif; }
-      `}</style>
+    <div className="h-[100dvh] bg-[#09090C] text-[#F4F4F6] flex relative overflow-hidden font-sans">
+      {/* Subtle ambient iris spotlight */}
+      <div className="pointer-events-none fixed inset-0 aurora-spotlight opacity-70" aria-hidden="true" />
 
       {/* Desktop Sidebar */}
       {user && <DesktopSidebar {...sidebarProps} />}
 
-      <div className="flex-1 flex flex-col min-w-0 relative h-[100dvh]">
+      <div className="flex-1 flex flex-col min-w-0 relative h-[100dvh] bg-transparent z-10">
         {/* Mobile Header */}
-        <header className="lg:hidden sticky top-0 z-50 flex items-center justify-between px-5 py-4 apple-glass border-b border-white/[0.05]">
-          <div className="flex items-center gap-3">
+        <header className="lg:hidden sticky top-0 z-50 flex items-center justify-between h-14 px-4 bg-[#09090C]/85 backdrop-blur-xl border-b border-white/[0.065] shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             {user && (
-              <motion.button whileTap={{ scale: 0.9 }} onClick={toggleSidebar} className="w-9 h-9 rounded-xl apple-glass flex items-center justify-center text-white/60 mr-2">
-                {showSidebar ? <X className="w-5 h-5" /> : <MoreHorizontal className="w-5 h-5" />}
-              </motion.button>
+              <button
+                onClick={toggleSidebar}
+                aria-label="Toggle menu"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#A1A1B5] hover:text-[#F4F4F6] hover:bg-white/[0.06] transition-colors shrink-0"
+              >
+                {showSidebar ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+              </button>
             )}
-            <div className="w-9 h-9 rounded-xl apple-glass-thick flex items-center justify-center">
-              <InixaLogo size={20} className="text-white" />
-            </div>
-            <h1 className="text-[15px] font-black tracking-tight uppercase text-white">Inixa</h1>
+            <InixaLogo size={19} className="text-[#A5B0FF] shrink-0" />
+            <span className="text-[15px] font-semibold tracking-tight text-[#F4F4F6] whitespace-nowrap">
+              Inixa
+            </span>
           </div>
           {user && (
-            <div className="flex items-center gap-2">
-              <button 
-                onClick={() => setShowModelSelector(true)} 
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full apple-glass border border-white/10 text-[10px] font-bold text-white/40 hover:text-white transition-all"
-              >
-                {currentModel.label.split(' ')[0]} <ChevronDown className="w-3 h-3 opacity-30" />
-              </button>
-            </div>
+            <button
+              onClick={() => setShowModelSelector(true)}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#15151B] border border-white/[0.09] text-[12px] font-medium text-[#C8C8DA] hover:text-[#F4F4F6] transition-colors max-w-[165px]"
+            >
+              <span className="truncate">{currentModel.label.split(' (')[0]}</span>
+              <ChevronDown className="w-3.5 h-3.5 text-[#6E6E82] shrink-0" />
+            </button>
           )}
         </header>
 
         {/* Main Content */}
-        <main className={`relative z-10 flex-1 flex flex-col h-full hide-scrollbar ${activeTab === 'note-ix' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+        <main
+          className={`relative flex-1 flex flex-col h-full hide-scrollbar ${
+            activeTab === 'note-ix' ? 'overflow-hidden' : 'overflow-y-auto'
+          }`}
+        >
           {!user ? (
             <AuthScreen onLogin={handleLogin} />
           ) : (
             <AnimatePresence mode="wait">
               <motion.div
                 key={activeTab}
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
                 className="flex-1 flex flex-col h-full min-h-full w-full"
               >
                 {activeTab === 'chat' && (
@@ -182,22 +212,36 @@ export default function App() {
                     isCodex={false}
                     sessionId={activeSessionId}
                     onUpdateSessionTitle={(title) => {
-                       let updated = [...chatSessions];
-                       if (activeSessionId) {
-                           if (!updated.find(s => s.id === activeSessionId)) {
-                               updated.unshift({ id: activeSessionId, title, updatedAt: Date.now(), type: 'chat' });
-                           } else {
-                               updated = updated.map(s => s.id === activeSessionId ? { ...s, title, updatedAt: Date.now(), type: 'chat' } : s);
-                           }
-                       } else {
-                           const newId = Date.now().toString();
-                           const oldMsgs = localStorage.getItem('inixa_chat_messages');
-                           if (oldMsgs) localStorage.setItem(`inixa_chat_${newId}`, oldMsgs);
-                           updated.unshift({ id: newId, title, updatedAt: Date.now(), type: 'chat' });
-                           setActiveSessionId(newId);
-                       }
-                       setChatSessions(updated);
-                       localStorage.setItem('inixa_chat_sessions', JSON.stringify(updated));
+                      let updated = [...chatSessions];
+                      if (activeSessionId) {
+                        if (!updated.find((s) => s.id === activeSessionId)) {
+                          updated.unshift({
+                            id: activeSessionId,
+                            title,
+                            updatedAt: Date.now(),
+                            type: 'chat',
+                          });
+                        } else {
+                          updated = updated.map((s) =>
+                            s.id === activeSessionId
+                              ? { ...s, title, updatedAt: Date.now(), type: 'chat' }
+                              : s
+                          );
+                        }
+                      } else {
+                        const newId = Date.now().toString();
+                        const oldMsgs = localStorage.getItem('inixa_chat_messages');
+                        if (oldMsgs) localStorage.setItem(`inixa_chat_${newId}`, oldMsgs);
+                        updated.unshift({
+                          id: newId,
+                          title,
+                          updatedAt: Date.now(),
+                          type: 'chat',
+                        });
+                        setActiveSessionId(newId);
+                      }
+                      setChatSessions(updated);
+                      localStorage.setItem('inixa_chat_sessions', JSON.stringify(updated));
                     }}
                     userName={user?.name}
                     currentModel={currentModel}
@@ -220,20 +264,34 @@ export default function App() {
                     isPdfMode={true}
                     sessionId={activeSessionId}
                     onUpdateSessionTitle={(title) => {
-                       let updated = [...chatSessions];
-                       if (activeSessionId) {
-                           if (!updated.find(s => s.id === activeSessionId)) {
-                               updated.unshift({ id: activeSessionId, title, updatedAt: Date.now(), type: 'pdf' });
-                           } else {
-                               updated = updated.map(s => s.id === activeSessionId ? { ...s, title, updatedAt: Date.now(), type: 'pdf' } : s);
-                           }
-                       } else {
-                           const newId = Date.now().toString();
-                           updated.unshift({ id: newId, title, updatedAt: Date.now(), type: 'pdf' });
-                           setActiveSessionId(newId);
-                       }
-                       setChatSessions(updated);
-                       localStorage.setItem('inixa_chat_sessions', JSON.stringify(updated));
+                      let updated = [...chatSessions];
+                      if (activeSessionId) {
+                        if (!updated.find((s) => s.id === activeSessionId)) {
+                          updated.unshift({
+                            id: activeSessionId,
+                            title,
+                            updatedAt: Date.now(),
+                            type: 'pdf',
+                          });
+                        } else {
+                          updated = updated.map((s) =>
+                            s.id === activeSessionId
+                              ? { ...s, title, updatedAt: Date.now(), type: 'pdf' }
+                              : s
+                          );
+                        }
+                      } else {
+                        const newId = Date.now().toString();
+                        updated.unshift({
+                          id: newId,
+                          title,
+                          updatedAt: Date.now(),
+                          type: 'pdf',
+                        });
+                        setActiveSessionId(newId);
+                      }
+                      setChatSessions(updated);
+                      localStorage.setItem('inixa_chat_sessions', JSON.stringify(updated));
                     }}
                     userName={user?.name}
                     currentModel={currentModel}
@@ -241,16 +299,31 @@ export default function App() {
                   />
                 )}
                 {activeTab === 'note-ix' && (
-                  <NoteIXLayout currentModel={currentModel} setShowModelSelector={setShowModelSelector} />
+                  <NoteIXLayout
+                    currentModel={currentModel}
+                    setShowModelSelector={setShowModelSelector}
+                  />
                 )}
                 {activeTab === 'image' && <ImageGenerator />}
                 {activeTab === 'video' && <VideoGenerator />}
-                {activeTab === 'profile' && <ProfileScreen user={user} onLogout={handleLogout} />}
+                {activeTab === 'profile' && (
+                  <ProfileScreen user={user} onLogout={handleLogout} />
+                )}
                 {activeTab === 'about' && <AboutScreen />}
                 {activeTab === 'api' && <DeveloperConsole />}
-                {activeTab === 'voice' && <VoiceAssistant />}
-                {activeTab === 'deep-research' && <DeepResearchAgent currentModel={currentModel} setShowModelSelector={setShowModelSelector} />}
-                {activeTab === 'arena' && <DualLLMChat currentModel={currentModel} setShowModelSelector={setShowModelSelector} />}
+                {activeTab === 'voice' && <VoiceAssistant currentModel={currentModel} />}
+                {activeTab === 'deep-research' && (
+                  <DeepResearchAgent
+                    currentModel={currentModel}
+                    setShowModelSelector={setShowModelSelector}
+                  />
+                )}
+                {activeTab === 'arena' && (
+                  <DualLLMChat
+                    currentModel={currentModel}
+                    setShowModelSelector={setShowModelSelector}
+                  />
+                )}
               </motion.div>
             </AnimatePresence>
           )}
@@ -262,7 +335,11 @@ export default function App() {
         {showModelSelector && (
           <ModelSelector
             currentModel={currentModel}
-            onSelect={(m) => { setSelectedModel(m.id); setCurrentModel(m); setShowModelSelector(false); }}
+            onSelect={(m) => {
+              setSelectedModel(m.id);
+              setCurrentModel(m);
+              setShowModelSelector(false);
+            }}
             onClose={() => setShowModelSelector(false)}
           />
         )}
@@ -277,4 +354,3 @@ export default function App() {
     </div>
   );
 }
-

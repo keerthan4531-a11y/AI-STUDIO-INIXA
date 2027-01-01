@@ -1,303 +1,401 @@
 "use client";
 
-import React, { useRef, useEffect, useState } from "react";
-import { motion, useScroll, useTransform, useInView, AnimatePresence } from "framer-motion";
+import React, { useEffect, useState } from "react";
+import { motion } from "framer-motion";
 import {
-  MessageSquare, FileText, ImageIcon, Video, Code, Search,
-  Brain, Cpu, Shield, Sparkles, Mic, Globe, BookMarked, Code2,
-  ArrowRight, ChevronDown, Zap, Star, Layers, Lock, Rocket,
-  Monitor, Smartphone, ExternalLink, Download, Music, Headphones, CheckCircle2, Volume2
+  ArrowRight,
+  ArrowUpRight,
+  Download,
+  Music,
+  MessageSquare,
+  FileText,
+  Globe,
+  Code2,
+  Mic,
+  Swords,
+  Search,
+  Sparkles,
+  Check,
+  Clock,
 } from "lucide-react";
-import ShaderAnimation from "./ui/shader-animation";
-import { InteractiveShader } from "./ui/digital-aurora";
-import { SplineScene } from "./ui/splite";
-import { Spotlight } from "./ui/spotlight";
-import { Card } from "./ui/card";
 import { InixaLogo } from "./Logos";
 
-/* ============================
-   Animation Variants
-   ============================ */
+const AppComponent = React.lazy(() => import("../App"));
 
-const staggerContainer = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: { staggerChildren: 0.1, delayChildren: 0.2 }
-  }
-};
-
-const fadeInUp = {
-  hidden: { opacity: 0, y: 40 },
-  visible: {
-    opacity: 1, y: 0,
-    transition: { duration: 0.7, ease: [0.25, 0.46, 0.45, 0.94] as const }
-  }
-};
-
-const scaleIn = {
-  hidden: { opacity: 0, scale: 0.8 },
-  visible: {
-    opacity: 1, scale: 1,
-    transition: { duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94] as const }
-  }
-};
-
-const slideInLeft = {
-  hidden: { opacity: 0, x: -60 },
-  visible: {
-    opacity: 1, x: 0,
-    transition: { duration: 0.7, ease: [0.25, 0.46, 0.45, 0.94] as const }
-  }
-};
-
-const slideInRight = {
-  hidden: { opacity: 0, x: 60 },
-  visible: {
-    opacity: 1, x: 0,
-    transition: { duration: 0.7, ease: [0.25, 0.46, 0.45, 0.94] as const }
-  }
-};
-
-/* ============================
-   Feature Data
-   ============================ */
-
-const features = [
+const bentoFeatures = [
   {
+    num: "01",
+    title: "Multi-model chat",
+    desc: "Switch between 22 live models mid-conversation with Cmd+K. Full markdown, KaTeX math, Mermaid diagrams, and streaming code artifacts in one calm thread.",
+    meta: "Streaming · Cmd+K picker · 22 models",
     icon: MessageSquare,
-    title: "Neural Chat",
-    desc: "Blazing-fast AI responses powered by GPT-4, Gemini 2.5, Claude, and DeepSeek. Switch models mid-conversation.",
-    color: "from-blue-500 to-cyan-400",
-    iconColor: "text-blue-400",
-    bgGlow: "bg-blue-500/20",
-    tag: "MULTI-MODEL"
+    span: "lg:col-span-2",
   },
   {
+    num: "02",
+    title: "Document intelligence",
+    desc: "Drop PDF or Word files to chunk, index, and query them with grounded inline answers.",
+    meta: "PDF · DOCX · Local RAG",
     icon: FileText,
-    title: "PDF Intelligence",
-    desc: "Upload massive documents and query them instantly using advanced RAG technology. Your AI reading companion.",
-    color: "from-emerald-500 to-teal-400",
-    iconColor: "text-emerald-400",
-    bgGlow: "bg-emerald-500/20",
-    tag: "RAG"
+    span: "lg:col-span-1",
   },
   {
-    icon: ImageIcon,
-    title: "Image Genesis",
-    desc: "Generate stunning high-fidelity artwork from text prompts. From concept art to photorealistic renders.",
-    color: "from-purple-500 to-violet-400",
-    iconColor: "text-purple-400",
-    bgGlow: "bg-purple-500/20",
-    tag: "AI ART"
+    num: "03",
+    title: "Dual-model Arena",
+    desc: "Send a single prompt to two models side by side and compare clarity, depth, and speed.",
+    meta: "Side-by-side compare",
+    icon: Swords,
+    span: "lg:col-span-1",
   },
   {
-    icon: Video,
-    title: "Temporal Video",
-    desc: "Transform ideas into cinematic videos with AI. Text-to-video generation powered by cutting-edge models.",
-    color: "from-rose-500 to-pink-400",
-    iconColor: "text-rose-400",
-    bgGlow: "bg-rose-500/20",
-    tag: "VIDEO AI"
-  },
-  {
-    icon: Sparkles,
-    title: "Vibe Studio",
-    desc: "A full-stack IDE in your browser. Generate entire web apps from prompts. Code, preview, and deploy — all in one.",
-    color: "from-fuchsia-500 to-purple-400",
-    iconColor: "text-fuchsia-400",
-    bgGlow: "bg-fuchsia-500/20",
-    tag: "ELITE"
-  },
-  {
-    icon: Mic,
-    title: "Voice Assistant",
-    desc: "Real-time voice conversations with AI. Natural speech recognition and synthesis for hands-free operation.",
-    color: "from-amber-500 to-orange-400",
-    iconColor: "text-amber-400",
-    bgGlow: "bg-amber-500/20",
-    tag: "VOICE"
-  },
-  {
+    num: "04",
+    title: "Deep research & web",
+    desc: "Multi-step search synthesis that gathers sources, cites references inline, and compiles structured briefs you can export directly from your workspace.",
+    meta: "Web synthesis · Exportable briefs",
     icon: Globe,
-    title: "Deep Research",
-    desc: "Automated web research that crawls, analyzes, and synthesizes information from multiple sources in real-time.",
-    color: "from-green-500 to-emerald-400",
-    iconColor: "text-green-400",
-    bgGlow: "bg-green-500/20",
-    tag: "AUTO"
+    span: "lg:col-span-2",
   },
   {
-    icon: BookMarked,
-    title: "Note-IX",
-    desc: "AI-powered note-taking and knowledge management. Create, organize, and enhance your notes with intelligence.",
-    color: "from-indigo-500 to-blue-400",
-    iconColor: "text-indigo-400",
-    bgGlow: "bg-indigo-500/20",
-    tag: "STUDIO"
+    num: "05",
+    title: "Note-IX & media studio",
+    desc: "Organize source-grounded notebooks, generate slide decks, mind maps, images, short videos, and work hands-free with voice mode.",
+    meta: "Notebooks · Image · Video · Voice",
+    icon: Mic,
+    span: "lg:col-span-2",
   },
   {
+    num: "06",
+    title: "Developer console",
+    desc: "Generate API keys and integrate OpenAI-compatible streaming chat completions with ready-to-run snippets.",
+    meta: "REST · Streaming SSE",
     icon: Code2,
-    title: "Developer API",
-    desc: "Full API access with developer console. Build integrations, automate workflows, and extend Inixa's capabilities.",
-    color: "from-cyan-500 to-sky-400",
-    iconColor: "text-cyan-400",
-    bgGlow: "bg-cyan-500/20",
-    tag: "DEV"
-  }
+    span: "lg:col-span-1",
+  },
 ];
 
-const stats = [
-  { value: "10+", label: "AI Models", icon: Cpu },
-  { value: "9", label: "Power Tools", icon: Layers },
-  { value: "∞", label: "Possibilities", icon: Rocket },
-  { value: "100%", label: "Free Access", icon: Lock }
+const providerDirectory = [
+  {
+    name: "OneSearch",
+    count: "4",
+    models: "Claude Sonnet 4.5 · Claude Opus 4.6 · Gemini 3 Flash · Gemini 3 Pro",
+    note: "Verified",
+  },
+  {
+    name: "GAI Gateway",
+    count: "7",
+    models: "GPT-6 Luna · Gemini 3.5 Flash Lite · DeepSeek V4 Flash · Claude Haiku 5.5 · Gemma 4 31B · Mistral NeMo",
+    note: "Fast pool",
+  },
+  {
+    name: "GPT & Luna",
+    count: "3",
+    models: "GPT-6 Astra (default) · GPT-6 Luna · GPT-5.6 Luna Mini",
+    note: "Reasoning",
+  },
+  {
+    name: "Lightning",
+    count: "2",
+    models: "Lightning Flash (GPT-OSS 20B) · Lightning 2.1 (Qwen 3.8 27B)",
+    note: "Low latency",
+  },
+  {
+    name: "Kilo Free",
+    count: "4",
+    models: "Auto Router · Nemotron 3.5 Lightning · Liquid LFM 3 1.7B · OpenRouter Free",
+    note: "200K router",
+  },
+  {
+    name: "Stealth",
+    count: "2",
+    models: "Space Bunny Alpha · Ox Alpha (1M context)",
+    note: "Experimental",
+  },
 ];
-
-/* ============================
-   Animated Counter
-   ============================ */
-
-function AnimatedStat({ value, label, icon: Icon, index }: { value: string; label: string; icon: React.ElementType; index: number }) {
-  const ref = useRef(null);
-  const isInView = useInView(ref, { once: true, margin: "-50px" });
-
-  return (
-    <motion.div
-      ref={ref}
-      initial={{ opacity: 0, y: 30 }}
-      animate={isInView ? { opacity: 1, y: 0 } : {}}
-      transition={{ duration: 0.6, delay: index * 0.15 }}
-      className="text-center group"
-    >
-      <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center group-hover:border-indigo-500/30 group-hover:bg-indigo-500/5 transition-all duration-500">
-        <Icon className="w-6 h-6 text-indigo-400 group-hover:scale-110 transition-transform" />
-      </div>
-      <motion.span
-        className="text-4xl sm:text-5xl font-black text-white block mb-2 tracking-tighter"
-        initial={{ scale: 0.5 }}
-        animate={isInView ? { scale: 1 } : {}}
-        transition={{ duration: 0.5, delay: index * 0.15 + 0.2, type: "spring", stiffness: 200 }}
-      >
-        {value}
-      </motion.span>
-      <span className="text-[11px] font-bold uppercase tracking-[0.25em] text-white/30">{label}</span>
-    </motion.div>
-  );
-}
-
-/* ============================
-   Feature Card
-   ============================ */
-
-function FeatureCard({ feature, index }: { feature: typeof features[0]; index: number }) {
-  const ref = useRef(null);
-  const isInView = useInView(ref, { once: true, margin: "-80px" });
-
-  return (
-    <motion.div
-      ref={ref}
-      initial={{ opacity: 0, y: 50, scale: 0.95 }}
-      animate={isInView ? { opacity: 1, y: 0, scale: 1 } : {}}
-      transition={{ duration: 0.6, delay: index * 0.08, ease: [0.25, 0.46, 0.45, 0.94] as const }}
-      whileHover={{ y: -8, transition: { duration: 0.3 } }}
-      className="group relative"
-    >
-      <div className="relative overflow-hidden rounded-[28px] bg-white/[0.03] border border-white/[0.06] backdrop-blur-xl p-7 h-full transition-all duration-500 landing-card-glow group-hover:border-white/[0.15]">
-        {/* Glow effect */}
-        <div className={`absolute -top-20 -right-20 w-40 h-40 ${feature.bgGlow} blur-[80px] rounded-full opacity-0 group-hover:opacity-60 transition-opacity duration-700`} />
-        
-        {/* Tag */}
-        <div className="flex items-center justify-between mb-5">
-          <div className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${feature.color} bg-opacity-10 flex items-center justify-center shadow-lg`} style={{ background: `linear-gradient(135deg, rgba(255,255,255,0.08), rgba(255,255,255,0.02))` }}>
-            <feature.icon className={`w-5 h-5 ${feature.iconColor}`} />
-          </div>
-          <span className="text-[9px] font-black uppercase tracking-[0.2em] text-white/20 px-2.5 py-1 rounded-full border border-white/[0.06] bg-white/[0.02]">
-            {feature.tag}
-          </span>
-        </div>
-
-        {/* Content */}
-        <h3 className="text-lg font-bold text-white mb-2 tracking-tight group-hover:text-white transition-colors">{feature.title}</h3>
-        <p className="text-white/30 text-sm leading-relaxed group-hover:text-white/50 transition-colors">{feature.desc}</p>
-
-        {/* Bottom gradient line */}
-        <div className={`absolute bottom-0 left-8 right-8 h-[2px] bg-gradient-to-r ${feature.color} opacity-0 group-hover:opacity-40 transition-opacity duration-500`} />
-      </div>
-    </motion.div>
-  );
-}
-
-/* ============================
-   Navbar
-   ============================ */
 
 function LandingNav({ onLaunch }: { onLaunch: () => void }) {
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 50);
-    window.addEventListener("scroll", handleScroll);
-    return () => window.removeEventListener("scroll", handleScroll);
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   return (
-    <motion.nav
-      initial={{ y: -80, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      transition={{ duration: 0.8, delay: 0.3 }}
-      className={`fixed top-0 left-0 right-0 z-[100] transition-all duration-500 ${
+    <header
+      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-200 ${
         scrolled
-          ? "bg-[#030712]/80 backdrop-blur-2xl border-b border-white/[0.05] shadow-[0_10px_40px_rgba(0,0,0,0.5)]"
-          : "bg-transparent"
+          ? "bg-[#09090C]/85 backdrop-blur-xl border-b border-white/[0.07]"
+          : "bg-transparent border-b border-transparent"
       }`}
     >
-      <div className="max-w-7xl mx-auto px-6 sm:px-8 h-20 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <InixaLogo size={36} className="rounded-xl shadow-lg shadow-indigo-500/10" />
-          <div>
-            <h1 className="text-[17px] font-black tracking-tight uppercase text-white">Inixa</h1>
-            <span className="text-indigo-400/60 font-bold uppercase tracking-[0.2em] text-[8px]">AI Studio</span>
-          </div>
-        </div>
+      <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
+        {/* Zone 1: Brand */}
+        <a href="#" className="flex items-center gap-2.5 shrink-0">
+          <InixaLogo size={22} className="text-[#F4F4F6]" />
+          <span className="text-[16px] font-semibold tracking-tight text-[#F4F4F6] whitespace-nowrap">
+            Inixa
+          </span>
+        </a>
 
-        <div className="hidden md:flex items-center gap-8">
-          <a href="#features" className="text-white/40 hover:text-white text-sm font-medium transition-colors">Features</a>
-          <a href="#apps" className="text-white/40 hover:text-cyan-400 text-sm font-medium transition-colors flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-            Author Apps
+        {/* Zone 2: Nav Links */}
+        <nav className="hidden md:flex items-center gap-8">
+          <a
+            href="#workspace"
+            className="text-[13.5px] font-medium text-[#A1A1B5] hover:text-[#F4F4F6] transition-colors whitespace-nowrap"
+          >
+            Workspace
           </a>
-          <a href="#3d-demo" className="text-white/40 hover:text-white text-sm font-medium transition-colors">Demo</a>
-          <a href="#stats" className="text-white/40 hover:text-white text-sm font-medium transition-colors">Stats</a>
-        </div>
+          <a
+            href="#features"
+            className="text-[13.5px] font-medium text-[#A1A1B5] hover:text-[#F4F4F6] transition-colors whitespace-nowrap"
+          >
+            Features
+          </a>
+          <a
+            href="#models"
+            className="text-[13.5px] font-medium text-[#A1A1B5] hover:text-[#F4F4F6] transition-colors whitespace-nowrap"
+          >
+            Models
+          </a>
+          <a
+            href="#apps"
+            className="text-[13.5px] font-medium text-[#A1A1B5] hover:text-[#F4F4F6] transition-colors whitespace-nowrap"
+          >
+            Apps
+          </a>
+        </nav>
 
-        <motion.button
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ scale: 0.95 }}
+        {/* Zone 3: Single Primary CTA */}
+        <button
           onClick={onLaunch}
-          className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-white/[0.08] border border-white/[0.1] text-white text-sm font-bold hover:bg-white/[0.12] hover:border-white/[0.2] transition-all duration-300 backdrop-blur-xl"
+          className="h-9 px-4 rounded-lg bg-[#6D7CFF] hover:bg-[#8491FF] text-white text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-[0_0_24px_-6px_rgba(109,124,255,0.65)]"
         >
-          Launch App
-          <ArrowRight className="w-4 h-4" />
-        </motion.button>
+          Open Studio
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
       </div>
-    </motion.nav>
+    </header>
   );
 }
 
-/* ============================
-   Main Landing Page
-   ============================ */
+type PreviewTab = "chat" | "arena" | "research";
+
+function WorkspacePreview() {
+  const [selectedModel, setSelectedModel] = useState("GPT-6 Astra");
+  const [activeTab, setActiveTab] = useState<PreviewTab>("chat");
+
+  const tabs: Array<{ id: PreviewTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+    { id: "chat", label: "Chat", icon: MessageSquare },
+    { id: "arena", label: "Arena", icon: Swords },
+    { id: "research", label: "Deep Research", icon: Globe },
+  ];
+
+  return (
+    <div className="surface-refractive iris-ring rounded-2xl overflow-hidden shadow-[0_40px_100px_-28px_rgba(0,0,0,0.9)]">
+      {/* Window chrome */}
+      <div className="h-12 px-4 border-b border-white/[0.07] flex items-center justify-between gap-4 bg-[#0E0E12]/90">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="w-2.5 h-2.5 rounded-full bg-white/[0.12]" />
+          <span className="w-2.5 h-2.5 rounded-full bg-white/[0.12]" />
+          <span className="w-2.5 h-2.5 rounded-full bg-white/[0.12]" />
+        </div>
+
+        {/* Mode Switcher */}
+        <div className="flex items-center gap-1 p-1 rounded-lg bg-[#09090C]/80 border border-white/[0.07]">
+          {tabs.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-2.5 sm:px-3 py-1 rounded-md text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                  active
+                    ? "bg-[#6D7CFF]/15 text-[#F4F4F6] border border-[#6D7CFF]/30"
+                    : "text-[#A1A1B5] hover:text-[#F4F4F6] border border-transparent"
+                }`}
+              >
+                <tab.icon className="w-3 h-3" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#15151B] border border-white/[0.07] text-[11.5px] text-[#A1A1B5]">
+          <Search className="w-3 h-3 text-[#6E6E82]" />
+          <span className="font-mono">Cmd+K</span>
+        </div>
+      </div>
+
+      {/* App body */}
+      <div className="grid grid-cols-1 md:grid-cols-12 min-h-[360px]">
+        {/* Mini rail */}
+        <div className="hidden md:flex md:col-span-3 flex-col border-r border-white/[0.07] p-3 gap-1 bg-[#0E0E12]">
+          <div className="px-2.5 py-2 mb-1 rounded-lg bg-[#6D7CFF] text-white text-[12.5px] font-medium">
+            + New chat
+          </div>
+          {["Chat", "Arena", "Deep Research", "Note-IX", "Studio", "API Console"].map(
+            (item, idx) => {
+              const isHighlighted =
+                (activeTab === "chat" && idx === 0) ||
+                (activeTab === "arena" && idx === 1) ||
+                (activeTab === "research" && idx === 2);
+              return (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => {
+                    if (idx === 0) setActiveTab("chat");
+                    if (idx === 1) setActiveTab("arena");
+                    if (idx === 2) setActiveTab("research");
+                  }}
+                  className={`w-full text-left px-2.5 py-1.5 rounded-md text-[12.5px] transition-colors ${
+                    isHighlighted
+                      ? "bg-[#6D7CFF]/12 text-[#F4F4F6] font-medium"
+                      : "text-[#A1A1B5] hover:text-[#F4F4F6]"
+                  }`}
+                >
+                  {item}
+                </button>
+              );
+            }
+          )}
+          <div className="mt-auto pt-3 border-t border-white/[0.07] px-2.5 space-y-1.5">
+            <p className="text-[11px] text-[#6E6E82]">Quick switch</p>
+            {["GPT-6 Astra", "Claude Opus 4.6", "DeepSeek V4 Flash"].map((m) => (
+              <button
+                key={m}
+                onClick={() => {
+                  setSelectedModel(m);
+                  setActiveTab("chat");
+                }}
+                className={`w-full flex items-center justify-between text-left text-[12px] py-1 transition-colors ${
+                  selectedModel === m
+                    ? "text-[#F4F4F6] font-medium"
+                    : "text-[#6E6E82] hover:text-[#A1A1B5]"
+                }`}
+              >
+                <span className="truncate">{m}</span>
+                {selectedModel === m && <Check className="w-3 h-3 text-[#8491FF] shrink-0" />}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Main stage */}
+        <div className="md:col-span-9 p-5 sm:p-7 flex flex-col justify-between bg-[#09090C]/90">
+          {activeTab === "chat" && (
+            <>
+              <div className="space-y-5 max-w-xl">
+                <div className="flex justify-end">
+                  <div className="px-4 py-2.5 rounded-2xl rounded-br-md bg-[#15151B] border border-white/[0.08] text-[13.5px] text-[#F4F4F6]">
+                    Compare route handlers vs server actions for streaming AI chat in Next.js.
+                  </div>
+                </div>
+
+                <div className="space-y-2.5">
+                  <div className="flex items-center gap-2 text-[12.5px] font-medium text-[#A1A1B5]">
+                    <span className="w-5 h-5 rounded-md bg-[#6D7CFF]/15 border border-[#6D7CFF]/30 inline-flex items-center justify-center">
+                      <Sparkles className="w-3 h-3 text-[#8491FF]" />
+                    </span>
+                    {selectedModel}
+                  </div>
+                  <p className="pl-7 text-[13.5px] leading-relaxed text-[#E4E4EA]">
+                    For token-by-token streaming, use a{" "}
+                    <code className="px-1.5 py-0.5 rounded bg-white/[0.06] text-[#F4F4F6] text-[12px]">
+                      Route Handler
+                    </code>{" "}
+                    returning a{" "}
+                    <code className="px-1.5 py-0.5 rounded bg-white/[0.06] text-[#F4F4F6] text-[12px]">
+                      ReadableStream
+                    </code>
+                    . It gives direct control over SSE headers, abort signals, and status codes
+                    without serializing React flight payloads.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-6 rounded-xl bg-[#15151B] border border-white/[0.09] px-4 py-3 flex items-center justify-between gap-3">
+                <span className="text-[13px] text-[#6E6E82] truncate">
+                  Ask a follow-up question...
+                </span>
+                <span className="text-[11.5px] font-mono text-[#6E6E82] shrink-0">
+                  Search · Think · Voice
+                </span>
+              </div>
+            </>
+          )}
+
+          {activeTab === "arena" && (
+            <div className="flex-1 flex flex-col gap-4">
+              <div className="px-3.5 py-2.5 rounded-xl bg-[#15151B] border border-white/[0.08] text-[13px] text-[#F4F4F6]">
+                Write a concise caching strategy for a multi-region API gateway.
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
+                <div className="rounded-xl bg-[#0E0E12] border border-[#6D7CFF]/25 p-4 flex flex-col gap-2">
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="font-semibold text-[#F4F4F6]">GPT-6 Astra</span>
+                    <span className="font-mono text-[#8491FF]">A</span>
+                  </div>
+                  <p className="text-[12.5px] leading-relaxed text-[#A1A1B5]">
+                    Combine edge stale-while-revalidate headers with regional KV reads. Key entries
+                    by tenant + version tag so invalidations propagate without flushing global cache.
+                  </p>
+                </div>
+                <div className="rounded-xl bg-[#0E0E12] border border-white/[0.08] p-4 flex flex-col gap-2">
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="font-semibold text-[#F4F4F6]">Claude Sonnet 4.5</span>
+                    <span className="font-mono text-[#6E6E82]">B</span>
+                  </div>
+                  <p className="text-[12.5px] leading-relaxed text-[#A1A1B5]">
+                    Split hot read paths into L1 in-memory LRU (15s TTL) and L2 distributed cache
+                    with soft expiry. Add jitter to prevent thundering herds during deploys.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === "research" && (
+            <div className="flex-1 flex flex-col justify-between gap-4">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between text-[12px] text-[#A1A1B5]">
+                  <span className="font-medium text-[#F4F4F6]">Solid-state battery timelines (2027)</span>
+                  <span className="font-mono text-[#8491FF]">Compiled</span>
+                </div>
+                <div className="space-y-2">
+                  {[
+                    "1. Electrolyte scaling — sulfide vs oxide manufacturing yield trade-offs.",
+                    "2. Automotive pilots — target energy density thresholds above 400 Wh/kg.",
+                    "3. Supply chain readiness — dry-room coating cost reductions across Tier-1 lines.",
+                  ].map((line) => (
+                    <div
+                      key={line}
+                      className="px-3.5 py-2.5 rounded-lg bg-[#15151B]/70 border border-white/[0.07] text-[12.5px] text-[#E4E4EA]"
+                    >
+                      {line}
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="flex items-center justify-between pt-3 border-t border-white/[0.07] text-[12px] text-[#6E6E82]">
+                <span>Structured briefing · Ready to export</span>
+                <span className="font-mono text-[#A1A1B5]">HTML / Markdown</span>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function LandingPage() {
-  const heroRef = useRef<HTMLDivElement>(null);
-  const { scrollYProgress } = useScroll();
-  const heroOpacity = useTransform(scrollYProgress, [0, 0.15], [1, 0]);
-  const heroScale = useTransform(scrollYProgress, [0, 0.15], [1, 0.95]);
+  const [echoIconOk, setEchoIconOk] = useState(true);
   const [showApp, setShowApp] = useState(() => {
-    // Auto-skip landing page if user is already logged in
-    if (typeof window !== 'undefined') {
-      const savedUser = localStorage.getItem('inixa_user');
+    if (typeof window !== "undefined") {
+      const savedUser = localStorage.getItem("inixa_user");
       if (savedUser) {
         try {
           const user = JSON.parse(savedUser);
@@ -308,658 +406,307 @@ export default function LandingPage() {
     return false;
   });
 
-  const handleLaunch = () => {
-    setShowApp(true);
-  };
+  const handleLaunch = () => setShowApp(true);
 
   if (showApp) {
-    // Dynamically load the main app
-    const AppComponent = React.lazy(() => import("../App"));
     return (
-      <React.Suspense fallback={
-        <div className="h-screen bg-[#030712] flex items-center justify-center">
-          <div className="text-center">
-            <InixaLogo size={64} className="mx-auto mb-6 rounded-2xl animate-pulse" />
-            <div className="loader mx-auto"></div>
+      <React.Suspense
+        fallback={
+          <div className="h-screen bg-[#09090C] flex flex-col items-center justify-center gap-4">
+            <InixaLogo size={32} className="text-[#F4F4F6]" />
+            <div className="loader" />
           </div>
-        </div>
-      }>
+        }
+      >
         <AppComponent />
       </React.Suspense>
     );
   }
 
   return (
-    <div className="bg-[#030712] text-white min-h-screen overflow-x-hidden selection:bg-indigo-500/30">
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap');
-        body { font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; }
-        .font-serif { font-family: 'Playfair Display', serif; }
-        html { scroll-behavior: smooth; }
-      `}</style>
-
+    <div className="min-h-screen bg-[#09090C] text-[#F4F4F6] overflow-x-hidden selection:bg-[#6D7CFF]/30">
       <LandingNav onLaunch={handleLaunch} />
 
-      {/* ===== HERO SECTION ===== */}
-      <motion.section
-        ref={heroRef}
-        style={{ opacity: heroOpacity, scale: heroScale }}
-        className="relative min-h-screen flex items-center justify-center overflow-hidden"
-      >
-        {/* Shader Background */}
-        <div className="absolute inset-0 z-0">
-          <ShaderAnimation />
-          {/* Dark overlay for text readability */}
-          <div className="absolute inset-0 bg-[#030712]/50 z-10" />
-          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-[#030712] z-10" />
-        </div>
+      {/* ===== HERO ===== */}
+      <section className="relative pt-32 pb-20 sm:pt-40 sm:pb-28 px-6">
+        <div className="absolute inset-0 architectural-grid opacity-[0.35] pointer-events-none" />
+        <div className="aurora-spotlight pointer-events-none" />
 
-        {/* Hero Content */}
-        <div className="relative z-20 text-center px-6 max-w-5xl mx-auto">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.5, filter: "blur(20px)" }}
-            animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
-            transition={{ duration: 1, delay: 0.5 }}
-            className="mb-8"
-          >
-            <InixaLogo size={100} className="mx-auto rounded-[28px] shadow-[0_0_60px_rgba(99,102,241,0.3)]" />
-          </motion.div>
-
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8, delay: 0.8 }}
-            className="mb-3"
-          >
-            <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/[0.06] border border-white/[0.08] text-[11px] font-bold uppercase tracking-[0.2em] text-indigo-300/80 backdrop-blur-xl">
-              <Zap className="w-3 h-3" />
-              Version 8.5 Preview — Now Available
-            </span>
-          </motion.div>
-
+        <div className="relative max-w-4xl mx-auto text-center">
           <motion.h1
-            initial={{ opacity: 0, y: 40 }}
+            initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8, delay: 1 }}
-            className="text-5xl sm:text-7xl lg:text-8xl font-black tracking-tighter leading-[0.9] mb-6 uppercase"
+            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+            className="text-[clamp(2.35rem,5vw,4rem)] font-semibold tracking-tight leading-[1.06] text-gradient-landing [text-wrap:balance]"
           >
-            <span className="text-gradient-landing">The Future</span>
-            <br />
-            <span className="text-white/90">of AI</span>
-            <br />
-            <span className="text-gradient-landing italic font-serif not-italic" style={{ fontStyle: 'italic' }}>Reimagined</span>
+            One sharp workspace for every AI model you use
           </motion.h1>
 
           <motion.p
-            initial={{ opacity: 0, y: 30 }}
+            initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8, delay: 1.2 }}
-            className="text-white/40 text-base sm:text-lg max-w-2xl mx-auto mb-10 font-medium leading-relaxed"
+            transition={{ duration: 0.35, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
+            className="mt-5 text-[16px] sm:text-[17.5px] leading-relaxed text-[#A1A1B5] max-w-2xl mx-auto"
           >
-            A unified AI workspace for visionaries, engineers, and creators.
-            Chat, code, create, and research — all powered by the world's most advanced AI models.
+            Chat, analyze documents, compare answers side by side, run deep research,
+            and switch across 22 verified models without leaving the page.
           </motion.p>
 
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 1.4 }}
-            className="flex flex-col sm:flex-row items-center justify-center gap-4"
+            transition={{ duration: 0.3, delay: 0.12 }}
+            className="mt-8 flex flex-wrap items-center justify-center gap-3"
           >
-            <motion.button
-              whileHover={{ scale: 1.05, boxShadow: "0 0 40px rgba(139, 92, 246, 0.4)" }}
-              whileTap={{ scale: 0.95 }}
+            <button
               onClick={handleLaunch}
-              className="group relative px-10 py-4 rounded-2xl bg-gradient-landing text-white font-bold text-base tracking-wide overflow-hidden shadow-[0_8px_32px_rgba(139,92,246,0.3)] transition-all"
+              className="h-11 px-6 rounded-lg bg-[#6D7CFF] hover:bg-[#8491FF] text-white font-medium text-[14px] inline-flex items-center gap-2 transition-colors shadow-[0_0_32px_-8px_rgba(109,124,255,0.7)]"
             >
-              <span className="relative z-10 flex items-center gap-3">
-                Launch Inixa
-                <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-              </span>
-              <div className="absolute inset-0 bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity" />
-            </motion.button>
-
-            <motion.a
+              Open Studio
+              <ArrowRight className="w-4 h-4" />
+            </button>
+            <a
               href="#features"
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              className="flex items-center gap-2 px-8 py-4 rounded-2xl border border-white/[0.08] text-white/60 font-medium text-base hover:text-white hover:border-white/[0.2] hover:bg-white/[0.04] transition-all"
+              className="h-11 px-6 rounded-lg surface-glass hover:border-white/[0.16] text-[#F4F4F6] font-medium text-[14px] inline-flex items-center gap-2 transition-colors"
             >
-              Explore Features
-              <ChevronDown className="w-4 h-4" />
-            </motion.a>
+              Explore features
+            </a>
           </motion.div>
+
+          <p className="mt-5 text-[12.5px] text-[#6E6E82] tabular-nums">
+            22 live models · Web, mobile &amp; Android · No setup required
+          </p>
         </div>
 
-        {/* Scroll indicator */}
+        {/* Workspace Preview */}
         <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 2.5 }}
-          className="absolute bottom-10 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2"
+          id="workspace"
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          className="relative max-w-5xl mx-auto mt-16 sm:mt-20 scroll-mt-24"
         >
-          <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-white/20">Scroll</span>
-          <ChevronDown className="w-5 h-5 text-white/20 animate-scroll-bounce" />
+          <WorkspacePreview />
         </motion.div>
-      </motion.section>
-
-      {/* ===== PLATFORMS BAR ===== */}
-      <section className="relative z-10 py-16 border-y border-white/[0.04]">
-        <div className="max-w-5xl mx-auto px-6">
-          <motion.div
-            initial={{ opacity: 0 }}
-            whileInView={{ opacity: 1 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.8 }}
-            className="flex flex-wrap items-center justify-center gap-8 sm:gap-16"
-          >
-            {[
-              { icon: Monitor, label: "Desktop" },
-              { icon: Smartphone, label: "Mobile" },
-              { icon: Globe, label: "Web App" },
-            ].map((platform, i) => (
-              <motion.div
-                key={platform.label}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.15 }}
-                className="flex items-center gap-3 text-white/30 group hover:text-white/60 transition-colors"
-              >
-                <platform.icon className="w-5 h-5 group-hover:text-indigo-400 transition-colors" />
-                <span className="text-sm font-bold uppercase tracking-widest">{platform.label}</span>
-              </motion.div>
-            ))}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: 0.45 }}
-              className="flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20"
-            >
-              <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="text-emerald-400/80 text-[11px] font-bold uppercase tracking-widest">100% Free</span>
-            </motion.div>
-          </motion.div>
-        </div>
       </section>
 
-      {/* ===== 3D INTERACTIVE SECTION ===== */}
-      <section id="3d-demo" className="relative z-10 py-20 sm:py-32">
-        <div className="max-w-7xl mx-auto px-6 sm:px-8">
-          <Card className="w-full min-h-[500px] bg-black/[0.96] relative overflow-hidden rounded-[32px] border-white/[0.06]">
-            <Spotlight
-              className="-top-40 left-0 md:left-60 md:-top-20"
-              fill="white"
-            />
+      {/* ===== FEATURES BENTO ===== */}
+      <section id="features" className="py-20 sm:py-28 px-6 border-t border-white/[0.07]">
+        <div className="max-w-6xl mx-auto">
+          <div className="max-w-2xl mb-12 sm:mb-14">
+            <h2 className="text-[clamp(1.75rem,3vw,2.5rem)] font-semibold tracking-tight leading-[1.12] text-[#F4F4F6] [text-wrap:balance]">
+              Built for focused work across chat, documents, and code
+            </h2>
+            <p className="mt-3 text-[15px] text-[#A1A1B5] leading-relaxed">
+              Every workspace tool shares the same keyboard-first shell, session history, and
+              model switcher.
+            </p>
+          </div>
 
-            <div className="flex flex-col lg:flex-row h-full min-h-[500px]">
-              {/* Left content */}
-              <motion.div
-                variants={slideInLeft}
-                initial="hidden"
-                whileInView="visible"
-                viewport={{ once: true }}
-                className="flex-1 p-8 sm:p-12 relative z-10 flex flex-col justify-center"
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {bentoFeatures.map((feature) => (
+              <div
+                key={feature.num}
+                className={`${feature.span} surface-glass hover:border-[#6D7CFF]/35 rounded-2xl p-6 sm:p-7 transition-colors flex flex-col justify-between min-h-[200px]`}
               >
-                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-300/80 text-[10px] font-bold uppercase tracking-[0.2em] w-fit mb-6">
-                  <Star className="w-3 h-3" />
-                  Interactive 3D Experience
-                </span>
-                <h2 className="text-4xl md:text-5xl lg:text-6xl font-black bg-clip-text text-transparent bg-gradient-to-b from-neutral-50 to-neutral-400 tracking-tighter leading-[1.1] mb-5">
-                  Meet Your
-                  <br />
-                  AI Partner
-                </h2>
-                <p className="text-neutral-400 max-w-lg text-base sm:text-lg leading-relaxed mb-8">
-                  Experience intelligence that adapts to you. Inixa combines the power of 
-                  multiple AI engines into one seamless, beautiful interface.
+                <div>
+                  <div className="flex items-center justify-between mb-6">
+                    <span className="font-mono text-[12px] text-[#6E6E82] tabular-nums">
+                      {feature.num}.
+                    </span>
+                    <feature.icon className="w-4 h-4 text-[#8491FF]" strokeWidth={1.75} />
+                  </div>
+                  <h3 className="text-[18px] font-semibold tracking-tight text-[#F4F4F6]">
+                    {feature.title}
+                  </h3>
+                  <p className="mt-2 text-[14px] leading-relaxed text-[#A1A1B5]">
+                    {feature.desc}
+                  </p>
+                </div>
+                <p className="mt-6 text-[12px] font-mono text-[#6E6E82]">
+                  {feature.meta}
                 </p>
-                <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  onClick={handleLaunch}
-                  className="flex items-center gap-2 px-8 py-3.5 rounded-2xl bg-white/[0.08] border border-white/[0.1] text-white font-bold text-sm hover:bg-white/[0.15] transition-all w-fit group"
-                >
-                  Try it Now
-                  <ExternalLink className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-                </motion.button>
-              </motion.div>
-
-              {/* Right content - 3D */}
-              <motion.div
-                variants={slideInRight}
-                initial="hidden"
-                whileInView="visible"
-                viewport={{ once: true }}
-                className="flex-1 relative min-h-[350px] lg:min-h-0"
-              >
-                <SplineScene
-                  scene="https://prod.spline.design/kZDDjO5HuC9GJUM2/scene.splinecode"
-                  className="w-full h-full"
-                />
-              </motion.div>
-            </div>
-          </Card>
-        </div>
-      </section>
-
-      {/* ===== FEATURES SECTION ===== */}
-      <section id="features" className="relative z-10 py-20 sm:py-32 overflow-hidden">
-        {/* Digital Aurora WebGL Shader Background */}
-        <div className="absolute inset-0 z-0 pointer-events-none opacity-40">
-          <InteractiveShader flowSpeed={0.25} colorIntensity={1.4} noiseLayers={4.0} mouseInfluence={0.3} />
-          {/* Dark fading overlays for legibility */}
-          <div className="absolute inset-0 bg-[#030712]/30" />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#030712] via-transparent to-[#030712]" />
-        </div>
-
-        <div className="max-w-7xl mx-auto px-6 sm:px-8 relative z-10">
-          {/* Section Header */}
-          <motion.div
-            variants={staggerContainer}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, margin: "-100px" }}
-            className="text-center mb-16 sm:mb-20"
-          >
-            <motion.div variants={fadeInUp} className="mb-4">
-              <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/[0.04] border border-white/[0.06] text-[10px] font-bold uppercase tracking-[0.25em] text-white/40">
-                <Zap className="w-3 h-3 text-indigo-400" />
-                Powerhouse Features
-              </span>
-            </motion.div>
-            <motion.h2
-              variants={fadeInUp}
-              className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-white via-emerald-300 via-cyan-300 to-indigo-400 drop-shadow-[0_0_30px_rgba(52,211,153,0.3)] mb-5"
-            >
-              Everything You Need,
-              <br />
-              <span>One Platform</span>
-            </motion.h2>
-            <motion.p
-              variants={fadeInUp}
-              className="text-white/30 text-base sm:text-lg max-w-2xl mx-auto"
-            >
-              Nine powerful tools unified into one elegant AI workspace.
-              From chat to code to creation — Inixa has you covered.
-            </motion.p>
-          </motion.div>
-
-          {/* Features Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {features.map((feature, i) => (
-              <FeatureCard key={feature.title} feature={feature} index={i} />
+              </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* ===== HIGHLIGHT SECTION ===== */}
-      <section className="relative z-10 py-20 sm:py-32 overflow-hidden">
-        <div className="max-w-7xl mx-auto px-6 sm:px-8">
-          <motion.div
-            variants={staggerContainer}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-            className="grid lg:grid-cols-2 gap-12 items-center"
-          >
-            {/* Left - Feature highlight */}
-            <motion.div variants={slideInLeft} className="space-y-8">
-              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-fuchsia-500/10 border border-fuchsia-500/20 text-fuchsia-300/80 text-[10px] font-bold uppercase tracking-[0.2em]">
-                <Code className="w-3 h-3" />
-                Vibe Studio
-              </span>
-              <h2 className="text-4xl sm:text-5xl font-black tracking-tighter text-white leading-[1.1]">
-                Build Entire Apps
-                <br />
-                <span className="text-gradient-landing">From a Prompt</span>
+      {/* ===== MODELS DIRECTORY ===== */}
+      <section id="models" className="py-20 sm:py-28 px-6 border-t border-white/[0.07]">
+        <div className="max-w-6xl mx-auto">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+            <div className="max-w-xl">
+              <h2 className="text-[clamp(1.75rem,3vw,2.5rem)] font-semibold tracking-tight leading-[1.12] text-[#F4F4F6]">
+                22 live models, ready to switch
               </h2>
-              <p className="text-white/40 text-base leading-relaxed max-w-lg">
-                Vibe Studio is a full-stack development environment built right into Inixa.
-                Describe what you want, and watch as the AI generates complete, working web applications
-                with real-time preview, file management, and instant deployment.
+              <p className="mt-3 text-[15px] text-[#A1A1B5]">
+                Curated directly from active gateways. Dead and locked endpoints are
+                removed.
               </p>
-              <div className="flex flex-wrap gap-3">
-                {["React", "Next.js", "HTML/CSS", "TypeScript", "Live Preview", "File System"].map((tech) => (
-                  <span key={tech} className="px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/[0.06] text-white/40 text-xs font-bold">
-                    {tech}
-                  </span>
-                ))}
-              </div>
-            </motion.div>
-
-            {/* Right - Mock terminal */}
-            <motion.div variants={slideInRight}>
-              <div className="relative rounded-[28px] bg-[#0a0b0f] border border-white/[0.08] overflow-hidden shadow-[0_40px_100px_-20px_rgba(0,0,0,0.8)]">
-                {/* Terminal header */}
-                <div className="flex items-center gap-2 px-5 py-4 border-b border-white/[0.06]">
-                  <div className="w-3 h-3 rounded-full bg-red-500/60" />
-                  <div className="w-3 h-3 rounded-full bg-yellow-500/60" />
-                  <div className="w-3 h-3 rounded-full bg-green-500/60" />
-                  <span className="ml-3 text-white/20 text-[11px] font-mono font-bold">vibe-studio — inixa</span>
-                </div>
-                {/* Terminal body */}
-                <div className="p-6 font-mono text-sm space-y-3">
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    whileInView={{ opacity: 1 }}
-                    viewport={{ once: true }}
-                    transition={{ delay: 0.3 }}
-                  >
-                    <span className="text-indigo-400">❯</span>
-                    <span className="text-white/60 ml-2">Build me a dashboard with charts and dark theme</span>
-                  </motion.div>
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    whileInView={{ opacity: 1 }}
-                    viewport={{ once: true }}
-                    transition={{ delay: 0.6 }}
-                    className="text-emerald-400/60 text-xs"
-                  >
-                    ✓ Generating React components...
-                  </motion.div>
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    whileInView={{ opacity: 1 }}
-                    viewport={{ once: true }}
-                    transition={{ delay: 0.9 }}
-                    className="text-emerald-400/60 text-xs"
-                  >
-                    ✓ Creating chart visualizations with Recharts...
-                  </motion.div>
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    whileInView={{ opacity: 1 }}
-                    viewport={{ once: true }}
-                    transition={{ delay: 1.2 }}
-                    className="text-emerald-400/60 text-xs"
-                  >
-                    ✓ Applying glassmorphism dark theme...
-                  </motion.div>
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    whileInView={{ opacity: 1 }}
-                    viewport={{ once: true }}
-                    transition={{ delay: 1.5 }}
-                    className="text-fuchsia-400 text-xs font-bold"
-                  >
-                    ⚡ Dashboard ready! Opening preview...
-                  </motion.div>
-                </div>
-                {/* Gradient border glow */}
-                <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-fuchsia-500/40 to-transparent" />
-              </div>
-            </motion.div>
-          </motion.div>
-        </div>
-      </section>
-
-      {/* ===== STATS SECTION ===== */}
-      <section id="stats" className="relative z-10 py-20 sm:py-28">
-        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-indigo-500/[0.02] to-transparent pointer-events-none" />
-        <div className="max-w-5xl mx-auto px-6 sm:px-8">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-8 sm:gap-12">
-            {stats.map((stat, i) => (
-              <AnimatedStat key={stat.label} {...stat} index={i} />
-            ))}
+            </div>
+            <button
+              onClick={handleLaunch}
+              className="text-[13.5px] font-medium text-[#8491FF] hover:text-[#A5B0FF] inline-flex items-center gap-1 transition-colors self-start sm:self-auto"
+            >
+              Open model picker
+              <ArrowUpRight className="w-4 h-4" />
+            </button>
           </div>
-        </div>
-      </section>
 
-      {/* ===== AI MODELS SECTION ===== */}
-      <section className="relative z-10 py-20 sm:py-28">
-        <div className="max-w-5xl mx-auto px-6 sm:px-8 text-center">
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.7 }}
-            className="mb-12"
-          >
-            <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/[0.04] border border-white/[0.06] text-[10px] font-bold uppercase tracking-[0.25em] text-white/40 mb-4">
-              <Cpu className="w-3 h-3 text-indigo-400" />
-              Multi-Model Architecture
-            </span>
-            <h2 className="text-4xl sm:text-5xl font-black tracking-tighter text-white mt-4 mb-5">
-              Powered by the <span className="text-gradient-landing">Best AI</span>
-            </h2>
-            <p className="text-white/30 text-base max-w-xl mx-auto">
-              Switch between the world's most powerful AI models instantly. 
-              One interface, infinite possibilities.
-            </p>
-          </motion.div>
-
-          <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6">
-            {[
-              { name: "GPT-4o", color: "from-green-400 to-emerald-500" },
-              { name: "Gemini 2.5", color: "from-blue-400 to-purple-500" },
-              { name: "Claude 4", color: "from-amber-400 to-orange-500" },
-              { name: "DeepSeek", color: "from-cyan-400 to-blue-500" },
-              { name: "Grok", color: "from-gray-300 to-gray-500" },
-              { name: "Llama 4", color: "from-indigo-400 to-violet-500" },
-            ].map((model, i) => (
-              <motion.div
-                key={model.name}
-                initial={{ opacity: 0, scale: 0.8 }}
-                whileInView={{ opacity: 1, scale: 1 }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.1, duration: 0.5 }}
-                whileHover={{ scale: 1.08, y: -4 }}
-                className="group px-6 py-3 rounded-2xl bg-white/[0.03] border border-white/[0.06] hover:border-white/[0.15] transition-all duration-300 cursor-default"
+          <div className="border-t border-white/[0.07]">
+            {providerDirectory.map((provider) => (
+              <div
+                key={provider.name}
+                className="grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-6 py-5 border-b border-white/[0.07] items-baseline"
               >
-                <span className={`text-sm font-bold bg-gradient-to-r ${model.color} bg-clip-text text-transparent`}>
-                  {model.name}
+                <div className="md:col-span-3 flex items-baseline gap-2.5">
+                  <span className="text-[15px] font-semibold text-[#F4F4F6]">
+                    {provider.name}
+                  </span>
+                  <span className="font-mono text-[12px] text-[#8491FF] tabular-nums">
+                    {provider.count}
+                  </span>
+                </div>
+                <p className="md:col-span-7 text-[13.5px] text-[#A1A1B5] leading-relaxed">
+                  {provider.models}
+                </p>
+                <span className="md:col-span-2 md:text-right font-mono text-[12px] text-[#6E6E82]">
+                  {provider.note}
                 </span>
-              </motion.div>
+              </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* ===== AUTHOR APPS & MOBILE DOWNLOADS SECTION ===== */}
-      <section id="apps" className="relative z-10 py-20 sm:py-28">
-        <div className="max-w-5xl mx-auto px-6 sm:px-8">
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.7 }}
-            className="text-center mb-14"
-          >
-            <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-[10px] font-bold uppercase tracking-[0.25em] text-cyan-400 mb-4">
-              <Sparkles className="w-3 h-3 text-cyan-400" />
-              Creator Ecosystem
-            </span>
-            <h2 className="text-4xl sm:text-5xl font-black tracking-tighter text-white mt-2 mb-4">
-              Our <span className="bg-gradient-to-r from-cyan-400 via-indigo-400 to-purple-400 bg-clip-text text-transparent">Author Apps</span>
+      {/* ===== APPS ===== */}
+      <section id="apps" className="py-20 sm:py-28 px-6 border-t border-white/[0.07]">
+        <div className="max-w-6xl mx-auto">
+          <div className="max-w-xl mb-12">
+            <h2 className="text-[clamp(1.75rem,3vw,2.5rem)] font-semibold tracking-tight leading-[1.12] text-[#F4F4F6]">
+              Companion apps
             </h2>
-            <p className="text-white/40 text-base max-w-xl mx-auto">
-              Download our exclusive native Android applications directly to your phone. 100% free and open-source.
+            <p className="mt-3 text-[15px] text-[#A1A1B5]">
+              Install directly on Android for faster mobile access.
             </p>
-          </motion.div>
+          </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Echo Music App (Feature Card - 2 Columns) */}
-            <motion.div
-              initial={{ opacity: 0, y: 30 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.6 }}
-              className="lg:col-span-2 relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#0b1020] via-[#070b14] to-[#03060c] border border-cyan-500/30 p-7 sm:p-8 hover:border-cyan-400/60 transition-all duration-500 shadow-[0_20px_50px_rgba(6,182,212,0.15)] group"
-            >
-              <div className="absolute -top-24 -right-24 w-60 h-60 bg-cyan-500/15 blur-[80px] rounded-full pointer-events-none" />
-
-              <div className="relative z-10 space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex items-center gap-4">
-                    <div className="w-16 h-16 rounded-2xl overflow-hidden shadow-lg border border-cyan-400/30 shrink-0 bg-black/40 flex items-center justify-center">
-                      <img 
-                        src="/echo-music-icon.png" 
-                        alt="Echo Music Icon" 
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                        onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }}
-                      />
-                      <Music className="w-8 h-8 text-cyan-400 absolute" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2 mb-1">
-                        <h3 className="text-2xl font-black text-white">Echo Music</h3>
-                        <span className="px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
-                          Free Music App
-                        </span>
-                      </div>
-                      <p className="text-white/50 text-xs sm:text-sm">Hi-Res Lossless Streamer & Offline Music Player</p>
-                    </div>
-                  </div>
-                  <span className="text-xs font-mono px-3 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08] text-white/60 self-start sm:self-auto">
-                    📦 81.6 MB • ARM64
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
-                  <div className="p-3 rounded-xl bg-white/[0.02] border border-white/[0.05]">
-                    <span className="text-cyan-400 font-bold block">🚫 100% Ad-Free</span>
-                    <span className="text-white/30 text-[10px]">Zero audio ads or fees</span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-white/[0.02] border border-white/[0.05]">
-                    <span className="text-cyan-400 font-bold block">🎵 Lossless Audio</span>
-                    <span className="text-white/30 text-[10px]">Studio quality sound</span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-white/[0.02] border border-white/[0.05]">
-                    <span className="text-cyan-400 font-bold block">📥 Offline Cache</span>
-                    <span className="text-white/30 text-[10px]">Save tracks locally</span>
-                  </div>
-                </div>
-
-                <div className="pt-2">
-                  <a
-                    href="/downloads/Echo-Music.apk"
-                    download="Echo-Music.apk"
-                    className="flex items-center justify-center gap-3 w-full py-4 rounded-2xl bg-gradient-to-r from-cyan-600 via-indigo-600 to-purple-600 hover:from-cyan-500 hover:via-indigo-500 hover:to-purple-500 border border-cyan-400/40 text-white font-black text-sm uppercase tracking-wider shadow-[0_0_30px_rgba(6,182,212,0.3)] hover:shadow-[0_0_50px_rgba(6,182,212,0.5)] transition-all cursor-pointer"
-                  >
-                    <Download className="w-5 h-5" />
-                    Download Echo Music APK (81.6 MB)
-                  </a>
-                </div>
-              </div>
-            </motion.div>
-
-            {/* Inixa Mobile App (1 Column) */}
-            <motion.div
-              initial={{ opacity: 0, y: 30 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.6, delay: 0.1 }}
-              className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#0c0d1c] to-[#05060f] border border-indigo-500/20 p-7 sm:p-8 hover:border-indigo-500/40 transition-all flex flex-col justify-between group"
-            >
-              <div className="space-y-4">
-                <div className="w-14 h-14 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center shadow-lg">
-                  <InixaLogo size={36} />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Inixa Android */}
+            <div className="surface-glass rounded-2xl p-7 flex flex-col justify-between gap-6">
+              <div className="flex items-start gap-4">
+                <div className="w-12 h-12 rounded-xl bg-[#15151B] border border-white/[0.08] flex items-center justify-center shrink-0">
+                  <InixaLogo size={24} className="text-[#F4F4F6]" />
                 </div>
                 <div>
-                  <h3 className="text-xl font-bold text-white mb-1">Inixa AI Android</h3>
-                  <span className="text-[10px] font-bold text-indigo-400 uppercase tracking-widest block mb-2">Native APK • 4.1 MB</span>
-                  <p className="text-white/40 text-xs leading-relaxed">
-                    Full AI Studio interface optimized for Android with instant neural chat & voice features.
+                  <h3 className="text-[18px] font-semibold text-[#F4F4F6]">
+                    Inixa AI Android
+                  </h3>
+                  <p className="text-[12px] font-mono text-[#6E6E82] mt-0.5 tabular-nums">
+                    APK · 4.1 MB
+                  </p>
+                  <p className="text-[14px] text-[#A1A1B5] leading-relaxed mt-3">
+                    Full Inixa workspace wrapped for Android with quick model switching,
+                    chat history, and voice support.
                   </p>
                 </div>
               </div>
+              <a
+                href="/downloads/Inixa-AI.apk"
+                download="Inixa-AI.apk"
+                className="h-10 px-4 rounded-lg bg-[#6D7CFF] hover:bg-[#8491FF] text-white text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-colors w-fit"
+              >
+                <Download className="w-4 h-4" />
+                Download APK
+              </a>
+            </div>
 
-              <div className="pt-6">
-                <a
-                  href="/downloads/Inixa-AI.apk"
-                  download="Inixa-AI.apk"
-                  className="flex items-center justify-center gap-2 w-full py-3.5 rounded-xl bg-white/[0.06] hover:bg-indigo-600/30 border border-white/10 hover:border-indigo-500/40 text-white text-xs font-bold uppercase tracking-wider transition-all"
-                >
-                  <Download className="w-4 h-4 text-indigo-400" />
-                  Download APK (4.1 MB)
-                </a>
+            {/* Echo Music */}
+            <div className="surface-glass rounded-2xl p-7 flex flex-col justify-between gap-6">
+              <div className="flex items-start gap-4">
+                <div className="w-12 h-12 rounded-xl bg-[#15151B] border border-white/[0.08] overflow-hidden flex items-center justify-center shrink-0">
+                  {echoIconOk ? (
+                    <img
+                      src="/echo-music-icon.png"
+                      alt="Echo Music"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                      onError={() => setEchoIconOk(false)}
+                    />
+                  ) : (
+                    <Music className="w-5 h-5 text-[#A1A1B5]" />
+                  )}
+                </div>
+                <div>
+                  <h3 className="text-[18px] font-semibold text-[#F4F4F6]">
+                    Echo Music
+                  </h3>
+                  <p className="text-[12px] font-mono text-[#6E6E82] mt-0.5 tabular-nums">
+                    Android · ARM64
+                  </p>
+                  <p className="text-[14px] text-[#A1A1B5] leading-relaxed mt-3">
+                    Ad-free audio streaming and offline playback companion built by the same
+                    creator.
+                  </p>
+                </div>
               </div>
-            </motion.div>
+              <button
+                type="button"
+                disabled
+                className="h-10 px-4 rounded-lg bg-white/[0.04] border border-white/[0.08] text-[#6E6E82] text-[13px] font-medium inline-flex items-center justify-center gap-2 w-fit cursor-not-allowed"
+              >
+                <Clock className="w-4 h-4" />
+                APK coming soon
+              </button>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* ===== CTA SECTION ===== */}
-      <section className="relative z-10 py-24 sm:py-36">
-        <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-indigo-500/10 blur-[200px] rounded-full" />
-        </div>
-        <div className="max-w-4xl mx-auto px-6 sm:px-8 text-center relative z-10">
-          <motion.div
-            initial={{ opacity: 0, y: 40 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.8 }}
+      {/* ===== CTA ===== */}
+      <section className="py-24 sm:py-32 px-6 border-t border-white/[0.07]">
+        <div className="max-w-2xl mx-auto text-center">
+          <h2 className="text-[clamp(1.85rem,3.5vw,2.75rem)] font-semibold tracking-tight leading-[1.1] text-[#F4F4F6] [text-wrap:balance]">
+            Start a conversation in seconds
+          </h2>
+          <p className="mt-4 text-[15px] text-[#A1A1B5]">
+            Jump straight into the studio. No subscriptions or API keys required to get
+            started.
+          </p>
+          <button
+            onClick={handleLaunch}
+            className="mt-8 h-11 px-7 rounded-lg bg-[#6D7CFF] hover:bg-[#8491FF] text-white font-medium text-[14px] inline-flex items-center gap-2 transition-colors shadow-[0_0_32px_-8px_rgba(109,124,255,0.7)]"
           >
-            <h2 className="text-4xl sm:text-6xl lg:text-7xl font-black tracking-tighter text-white mb-6 leading-[1]">
-              Ready to
-              <br />
-              <span className="text-gradient-landing italic font-serif">Experience the Future?</span>
-            </h2>
-            <p className="text-white/30 text-base sm:text-lg max-w-xl mx-auto mb-10">
-              Join the next generation of AI-powered creativity. 
-              No sign-up required. 100% free. Always.
-            </p>
-            <motion.button
-              whileHover={{ scale: 1.05, boxShadow: "0 0 60px rgba(139, 92, 246, 0.5)" }}
-              whileTap={{ scale: 0.95 }}
-              onClick={handleLaunch}
-              className="group relative px-12 py-5 rounded-2xl bg-gradient-landing text-white font-bold text-lg tracking-wide overflow-hidden shadow-[0_12px_40px_rgba(139,92,246,0.35)] transition-all"
-            >
-              <span className="relative z-10 flex items-center gap-3 justify-center">
-                <Rocket className="w-5 h-5" />
-                Launch Inixa Now
-                <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-              </span>
-              <div className="absolute inset-0 bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity" />
-            </motion.button>
-          </motion.div>
+            Open Studio
+            <ArrowRight className="w-4 h-4" />
+          </button>
         </div>
       </section>
 
       {/* ===== FOOTER ===== */}
-      <footer className="relative z-10 border-t border-white/[0.04] py-12">
-        <div className="max-w-7xl mx-auto px-6 sm:px-8">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
-            <div className="flex items-center gap-3">
-              <InixaLogo size={28} className="rounded-lg" />
-              <div>
-                <span className="text-sm font-black uppercase tracking-tight text-white/60">Inixa AI Studio</span>
-                <span className="text-[10px] text-white/20 font-bold ml-2">v8.5</span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-6">
-              <a
-                href="https://instagram.com/dark.shadow_4531"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-white/20 hover:text-white/60 text-sm font-medium transition-colors"
-              >
-                Instagram
-              </a>
-              <a
-                href="mailto:keerthan4531@gmail.com"
-                className="text-white/20 hover:text-white/60 text-sm font-medium transition-colors"
-              >
-                Contact
-              </a>
-            </div>
-
-            <div className="flex items-center gap-4 text-white/10">
-              <Shield className="w-4 h-4" />
-              <Cpu className="w-4 h-4" />
-              <Globe className="w-4 h-4" />
-            </div>
+      <footer className="border-t border-white/[0.07] py-10 px-6">
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-[13px] text-[#6E6E82]">
+          <div className="flex items-center gap-2.5">
+            <InixaLogo size={18} className="text-[#F4F4F6]" />
+            <span className="text-[#F4F4F6] font-medium">Inixa</span>
+            <span>· © 2027</span>
           </div>
-
-          <div className="mt-8 pt-6 border-t border-white/[0.04] text-center">
-            <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/15">
-              Built for the future • © 2025 Inixa AI
-            </p>
+          <div className="flex items-center gap-6">
+            <a
+              href="https://instagram.com/dark.shadow_4531"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-[#F4F4F6] transition-colors"
+            >
+              Instagram
+            </a>
+            <a
+              href="mailto:keerthan4531@gmail.com"
+              className="hover:text-[#F4F4F6] transition-colors"
+            >
+              Contact
+            </a>
           </div>
         </div>
       </footer>

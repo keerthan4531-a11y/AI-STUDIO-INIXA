@@ -31,97 +31,8 @@ export interface AIModel {
 export const AI_MODELS: AIModel[] = [
 
   // ════════════════════════════════════════════════════════════════
-  // 🌟 FRONTIER VEO AI MODELS (Zero-Auth, 100% Real-time Fast Streaming)
+  // 🚀 ONESEARCH BEGAMOB (Verified Working)
   // ════════════════════════════════════════════════════════════════
-  {
-    id: 'frontier-claude-sonnet-5',
-    label: 'Claude Sonnet 5',
-    engine: 'custom',
-    modelStr: 'frontier/claude-sonnet-5',
-    provider: 'frontier',
-    badge: 'SONNET 5',
-    badgeColor: 'amber',
-    icon: 'Sparkles',
-    iconColor: '#f59e0b',
-    description: 'Anthropic Claude Sonnet 5 flagship reasoning model with superior programming & extended thinking'
-  },
-  {
-    id: 'frontier-gpt-5-6-sol',
-    label: 'GPT-5.6 Sol',
-    engine: 'custom',
-    modelStr: 'frontier/gpt-5.6-sol',
-    provider: 'frontier',
-    badge: 'SOL PRO',
-    badgeColor: 'emerald',
-    icon: 'Zap',
-    iconColor: '#10b981',
-    description: 'OpenAI GPT-5.6 Sol high-speed pro model optimized for rapid, insightful answers and bug fixes'
-  },
-  {
-    id: 'frontier-gpt-5-6-terra',
-    label: 'GPT-5.6 Terra',
-    engine: 'custom',
-    modelStr: 'frontier/gpt-5.6-terra',
-    provider: 'frontier',
-    badge: 'TERRA',
-    badgeColor: 'teal',
-    icon: 'Brain',
-    iconColor: '#14b8a6',
-    description: 'OpenAI GPT-5.6 Terra deep reasoning model with advanced mathematical logic and scientific problem-solving'
-  },
-  {
-    id: 'frontier-claude-fable-5-1',
-    label: 'Claude Fable 5.1',
-    engine: 'custom',
-    modelStr: 'frontier/claude-fable-5.1',
-    provider: 'frontier',
-    badge: 'FABLE 5.1',
-    badgeColor: 'violet',
-    icon: 'Sparkles',
-    iconColor: '#8b5cf6',
-    description: 'Anthropic Claude Fable 5.1 advanced creative reasoning model with enhanced long-form narrative coherence'
-  },
-  {
-    id: 'frontier-claude-fable-5',
-    label: 'Claude Fable 5',
-    engine: 'custom',
-    modelStr: 'frontier/claude-fable-5',
-    provider: 'frontier',
-    badge: 'FABLE 5',
-    badgeColor: 'purple',
-    icon: 'Sparkles',
-    iconColor: '#a855f7',
-    description: 'Anthropic Claude Fable 5 nuanced storytelling, creative writing, and natural human communication'
-  },
-  {
-    id: 'frontier-glm-5-2',
-    label: 'GLM 5.2',
-    engine: 'custom',
-    modelStr: 'frontier/glm-5.2',
-    provider: 'frontier',
-    badge: 'GLM 5.2',
-    badgeColor: 'sky',
-    icon: 'Zap',
-    iconColor: '#0ea5e9',
-    description: 'Z.AI GLM 5.2 flagship bilingual model with strong coding and broad technical knowledge'
-  },
-  {
-    id: 'frontier-kimi-k3',
-    label: 'Kimi K3 (200K)',
-    engine: 'custom',
-    modelStr: 'frontier/kimi-k3',
-    provider: 'frontier',
-    badge: 'KIMI 200K',
-    badgeColor: 'blue',
-    icon: 'Brain',
-    iconColor: '#3b82f6',
-    description: 'Moonshot AI Kimi K3 ultra long-context model with 200K+ token window and pinpoint recall'
-  },
-
-  // ════════════════════════════════════════════════════════════════
-  // 🚀 ONESEARCH BEGAMOB (Zero-Auth Self-Signed JWT — 68 Models)
-  // ════════════════════════════════════════════════════════════════
-
   {
     id: 'onesearch-claude-sonnet-4-5',
     label: 'Claude Sonnet 4.5',
@@ -144,8 +55,6 @@ export const AI_MODELS: AIModel[] = [
     iconColor: '#ef4444',
     description: 'Anthropic Claude Opus 4.6 maximum capability deep frontier thinker'
   },
-
-
   {
     id: 'onesearch-gemini-3-flash',
     label: 'Gemini 3 Flash (OneSearch)',
@@ -169,12 +78,9 @@ export const AI_MODELS: AIModel[] = [
     description: 'Google Gemini 3 Pro high capability multimodal reasoning model'
   },
 
-
-
   // ════════════════════════════════════════════════════════════════
-  // ⚡ CHATGAI UNLIMITED (Frontier Multi-Model Suite — 100% Free)
+  // ⚡ CHATGAI UNLIMITED (Verified Free Working)
   // ════════════════════════════════════════════════════════════════
-
   {
     id: 'gai-gpt-6-luna',
     label: 'GPT-6 Luna (Frontier)',
@@ -185,61 +91,6 @@ export const AI_MODELS: AIModel[] = [
     icon: 'Brain',
     iconColor: '#a855f7',
     description: 'GPT-6 Luna — Next-gen reasoning & frontier autonomous coding model'
-  },
-  {
-    id: 'gai-gpt-5-4',
-    label: 'GPT-5.4',
-    engine: 'custom',
-    modelStr: 'gai/GPT:gpt-5.4',
-    badge: 'GPT-5.4',
-    badgeColor: 'indigo',
-    icon: 'Cpu',
-    iconColor: '#6366f1',
-    description: 'GPT-5.4 advanced agentic system with deep logical precision'
-  },
-  {
-    id: 'gai-gpt-5-2',
-    label: 'GPT-5.2',
-    engine: 'custom',
-    modelStr: 'gai/GPT:gpt-5.2',
-    badge: 'GPT-5.2',
-    badgeColor: 'blue',
-    icon: 'Sparkles',
-    iconColor: '#3b82f6',
-    description: 'GPT-5.2 refined intelligence and coding model'
-  },
-  {
-    id: 'gai-gpt-5-1',
-    label: 'GPT-5.1',
-    engine: 'custom',
-    modelStr: 'gai/GPT:gpt-5.1',
-    badge: 'GPT-5.1',
-    badgeColor: 'blue',
-    icon: 'Sparkles',
-    iconColor: '#3b82f6',
-    description: 'GPT-5.1 high-precision logic model'
-  },
-  {
-    id: 'gai-gemini-3-flash',
-    label: 'Gemini 3 Flash',
-    engine: 'custom',
-    modelStr: 'gai/GEMINI:gemini-3-flash-preview',
-    badge: 'GEMINI 3',
-    badgeColor: 'cyan',
-    icon: 'Zap',
-    iconColor: '#06b6d4',
-    description: 'Google Gemini 3 Flash frontier model with ultra-low latency'
-  },
-  {
-    id: 'gai-gemini-3-1-flash-lite',
-    label: 'Gemini 3.1 Flash Lite',
-    engine: 'custom',
-    modelStr: 'gai/GEMINI:gemini-3.1-flash-lite-preview',
-    badge: 'GEMINI 3.1',
-    badgeColor: 'sky',
-    icon: 'Zap',
-    iconColor: '#0284c7',
-    description: 'Gemini 3.1 Flash Lite efficient high-speed reasoning'
   },
   {
     id: 'gai-gemini-3-5-flash-lite',
@@ -253,18 +104,6 @@ export const AI_MODELS: AIModel[] = [
     description: 'Google Gemini 3.5 Flash Lite next-gen ultra-fast model'
   },
   {
-    id: 'gai-gemini-3-pro',
-    label: 'Gemini 3.0 Pro',
-    engine: 'custom',
-    modelStr: 'gai/GEMINI:v3.0-pro',
-    badge: 'GEMINI PRO',
-    badgeColor: 'blue',
-    icon: 'Brain',
-    iconColor: '#2563eb',
-    description: 'Gemini 3.0 Pro deep thinking and complex multimodal reasoning'
-  },
-
-  {
     id: 'gai-deepseek-v4-flash',
     label: 'DeepSeek V4 Flash',
     engine: 'custom',
@@ -274,39 +113,6 @@ export const AI_MODELS: AIModel[] = [
     icon: 'Zap',
     iconColor: '#10b981',
     description: 'DeepSeek V4 Flash next-gen high-speed frontier model'
-  },
-  {
-    id: 'gai-grok-4',
-    label: 'Grok 4 (ChatGai)',
-    engine: 'custom',
-    modelStr: 'gai/XAI:grok-4',
-    badge: 'GROK 4',
-    badgeColor: 'amber',
-    icon: 'Brain',
-    iconColor: '#f59e0b',
-    description: 'xAI Grok 4 powerful multi-domain reasoning model'
-  },
-  {
-    id: 'gai-grok-4-fast-reasoning',
-    label: 'Grok 4 Fast Reasoning (DeepThink)',
-    engine: 'custom',
-    modelStr: 'gai/XAI:grok-4-fast-reasoning',
-    badge: 'GROK THINK',
-    badgeColor: 'orange',
-    icon: 'Brain',
-    iconColor: '#ea580c',
-    description: 'Grok 4 with deep thinking and chain-of-thought reasoning'
-  },
-  {
-    id: 'gai-grok-4-1-reasoning',
-    label: 'Grok 4.1 Reasoning',
-    engine: 'custom',
-    modelStr: 'gai/XAI:grok-4-1-fast-reasoning',
-    badge: 'GROK 4.1',
-    badgeColor: 'amber',
-    icon: 'Brain',
-    iconColor: '#f59e0b',
-    description: 'xAI Grok 4.1 advanced reasoning variant'
   },
   {
     id: 'gai-claude-haiku-5-5',
@@ -342,17 +148,6 @@ export const AI_MODELS: AIModel[] = [
     description: 'Google Gemma 4 31B instruction-tuned open weights model'
   },
   {
-    id: 'gai-mistral-small-creative',
-    label: 'Mistral Small Creative',
-    engine: 'custom',
-    modelStr: 'gai/OPEN_ROUTER:mistral-small-creative',
-    badge: 'MISTRAL',
-    badgeColor: 'red',
-    icon: 'Sparkles',
-    iconColor: '#ef4444',
-    description: 'Mistral Small tuned for creative writing and storytelling'
-  },
-  {
     id: 'gai-mistral-nemo',
     label: 'Mistral NeMo 12B',
     engine: 'custom',
@@ -364,12 +159,8 @@ export const AI_MODELS: AIModel[] = [
     description: 'Nvidia + Mistral NeMo 12B high-efficiency coding model'
   },
 
-
-
-
-
   // ════════════════════════════════════════════════════════════════
-  // 🔥 GPT-6 ASTRA (Next-Gen Flagship — 100% Free, Zero-Auth)
+  // 🔥 GPT-6 ASTRA & LUNA (Verified Working)
   // ════════════════════════════════════════════════════════════════
   {
     id: 'gpt-6-astra',
@@ -382,10 +173,6 @@ export const AI_MODELS: AIModel[] = [
     iconColor: '#a855f7',
     description: 'GPT-6 Astra — OpenAI Next-Gen Frontier Superintelligence & Deep Reasoning (100% Free, Zero-Auth)'
   },
-
-  // ════════════════════════════════════════════════════════════════
-  // 🌟 GPT-5.6 LUNA (OpenAI Proxy)
-  // ════════════════════════════════════════════════════════════════
   {
     id: 'gpt-6-luna',
     label: 'GPT-6 Luna',
@@ -410,7 +197,7 @@ export const AI_MODELS: AIModel[] = [
   },
 
   // ════════════════════════════════════════════════════════════════
-  // ⚡ SHARKTIDE LIGHTNING (Zero-Auth High-Speed Frontier Models)
+  // ⚡ SHARKTIDE LIGHTNING (Verified Working)
   // ════════════════════════════════════════════════════════════════
   {
     id: 'lightning',
@@ -436,66 +223,7 @@ export const AI_MODELS: AIModel[] = [
   },
 
   // ════════════════════════════════════════════════════════════════
-  // ⚡ LLM7 FRONTIER MODELS (Strict Verified Free Models)
-  // ════════════════════════════════════════════════════════════════
-  {
-    id: 'codestral-latest',
-    label: 'Codestral Latest (Mistral AI)',
-    engine: 'custom',
-    modelStr: 'codestral-latest',
-    badge: 'FAST 1s',
-    badgeColor: 'emerald',
-    icon: 'Zap',
-    iconColor: '#10b981',
-    description: 'Codestral Latest — Ultra-fast Mistral coding model (~1s latency, 100% Free)'
-  },
-  {
-    id: 'mistral-Nemo-Instruct-2407',
-    label: 'Mistral Nemo 12B (Mistral AI)',
-    engine: 'custom',
-    modelStr: 'mistral-Nemo-Instruct-2407',
-    badge: 'MISTRAL',
-    badgeColor: 'blue',
-    icon: 'Sparkles',
-    iconColor: '#3b82f6',
-    description: 'Mistral Nemo 12B — State-of-the-art multilingual reasoning model (100% Free)'
-  },
-  {
-    id: 'DeepSeek-V4-Flash-0731',
-    label: 'DeepSeek V4 Flash (0731)',
-    engine: 'custom',
-    modelStr: 'DeepSeek-V4-Flash-0731',
-    badge: 'DEEPSEEK',
-    badgeColor: 'cyan',
-    icon: 'Sparkles',
-    iconColor: '#06b6d4',
-    description: 'DeepSeek V4 Flash — High-efficiency frontier reasoning chat model (100% Free)'
-  },
-  {
-    id: 'minimax-m2.7',
-    label: 'MiniMax M2.7',
-    engine: 'custom',
-    modelStr: 'minimax-m2.7',
-    badge: 'MINIMAX',
-    badgeColor: 'violet',
-    icon: 'Brain',
-    iconColor: '#8b5cf6',
-    description: 'MiniMax M2.7 — Advanced language & dialogue generation model (100% Free)'
-  },
-  {
-    id: 'GLM-5.3-Flash',
-    label: 'GLM 5.3 Flash (Zhipu AI)',
-    engine: 'custom',
-    modelStr: 'GLM-5.3-Flash',
-    badge: 'GLM 5.3',
-    badgeColor: 'amber',
-    icon: 'Sparkles',
-    iconColor: '#f59e0b',
-    description: 'GLM 5.3 Flash — Zhipu high-speed reasoning & bilingual intelligence (100% Free)'
-  },
-
-  // ════════════════════════════════════════════════════════════════
-  // ⚡ KILO GATEWAY FREE MODELS (Zero-Auth Multi-Model Gateway)
+  // ⚡ KILO GATEWAY FREE MODELS (Verified Working)
   // ════════════════════════════════════════════════════════════════
   {
     id: 'kilo-auto-free',
@@ -509,17 +237,6 @@ export const AI_MODELS: AIModel[] = [
     description: 'Kilo Auto Router — Automatically routes to the fastest active free model'
   },
   {
-    id: 'kilo-nemotron-3-ultra',
-    label: 'Nemotron 3 Ultra 550B (NVIDIA)',
-    engine: 'custom',
-    modelStr: 'kilo/nvidia/nemotron-3-ultra-550b-a55b:free',
-    badge: 'NVIDIA 550B',
-    badgeColor: 'emerald',
-    icon: 'Zap',
-    iconColor: '#10b981',
-    description: 'NVIDIA Nemotron 3 Ultra 550B — Massive scale frontier enterprise intelligence (100% Free)'
-  },
-  {
     id: 'kilo-nemotron-3.5-lightning',
     label: 'Nemotron 3.5 Lightning (NVIDIA)',
     engine: 'custom',
@@ -529,28 +246,6 @@ export const AI_MODELS: AIModel[] = [
     icon: 'Zap',
     iconColor: '#f59e0b',
     description: 'NVIDIA Nemotron 3.5 Lightning — High-speed low-latency reasoning model (100% Free)'
-  },
-  {
-    id: 'kilo-cohere-north-mini-code',
-    label: 'North Mini Code (Cohere)',
-    engine: 'custom',
-    modelStr: 'kilo/cohere/north-mini-code:free',
-    badge: 'COHERE CODE',
-    badgeColor: 'blue',
-    icon: 'Sparkles',
-    iconColor: '#3b82f6',
-    description: 'Cohere North Mini Code — Specialized code generation and engineering model (100% Free)'
-  },
-  {
-    id: 'kilo-ernie-5.5-flash',
-    label: 'ERNIE 5.5 Flash (Baidu)',
-    engine: 'custom',
-    modelStr: 'kilo/baidu/ernie-5.5-flash-preview:free',
-    badge: 'ERNIE 5.5',
-    badgeColor: 'blue',
-    icon: 'Zap',
-    iconColor: '#3b82f6',
-    description: 'Baidu ERNIE 5.5 Flash Preview — Ultra-fast frontier reasoning & Chinese/English bilingual mastery (100% Free)'
   },
   {
     id: 'kilo-liquid-lfm-3',
@@ -564,39 +259,6 @@ export const AI_MODELS: AIModel[] = [
     description: 'Liquid Neural Network (LFM 3) — Next-gen dynamic adaptive neural architecture (100% Free)'
   },
   {
-    id: 'kilo-nemotron-3.5-super-vl',
-    label: 'Nemotron 3.5 Super VL (NVIDIA)',
-    engine: 'custom',
-    modelStr: 'kilo/nvidia/nemotron-3.5-super-vl:free',
-    badge: 'VISION 3.5',
-    badgeColor: 'emerald',
-    icon: 'Zap',
-    iconColor: '#10b981',
-    description: 'NVIDIA Nemotron 3.5 Super Vision-Language — Frontier multimodal reasoning & visual comprehension (100% Free)'
-  },
-  {
-    id: 'kilo-nemotron-3-nano-reasoning',
-    label: 'Nemotron 3 Nano Reasoning (NVIDIA)',
-    engine: 'custom',
-    modelStr: 'kilo/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
-    badge: 'REASONING',
-    badgeColor: 'violet',
-    icon: 'Brain',
-    iconColor: '#8b5cf6',
-    description: 'NVIDIA Nemotron 3 Nano Omni 30B — Specialized reasoning & chain-of-thought model (100% Free)'
-  },
-  {
-    id: 'kilo-dots-3-note-preview',
-    label: 'Dots 3 Note Preview (512K)',
-    engine: 'custom',
-    modelStr: 'kilo/dots-studio/dots-3-note-preview:free',
-    badge: 'DOTS 512K',
-    badgeColor: 'violet',
-    icon: 'Brain',
-    iconColor: '#8b5cf6',
-    description: 'Dots 3 Note Preview — Massive 512K long-context note & reasoning model via Kilo Gateway (100% Free, Zero Auth)'
-  },
-  {
     id: 'kilo-openrouter-free',
     label: 'OpenRouter Free Router (200K)',
     engine: 'custom',
@@ -607,96 +269,9 @@ export const AI_MODELS: AIModel[] = [
     iconColor: '#3b82f6',
     description: 'OpenRouter Free Models Router — Intelligently routes across available high-quality free models (200K context)'
   },
-  {
-    id: 'kilo-stealth-glyph-cluster',
-    label: 'Glyph Cluster (Stealth Model)',
-    engine: 'custom',
-    modelStr: 'kilo/stealth/glyph-cluster',
-    badge: 'STEALTH',
-    badgeColor: 'violet',
-    icon: 'Brain',
-    iconColor: '#8b5cf6',
-    description: 'Glyph Cluster Stealth Model — High-precision reasoning & context synthesis (256K context, 100% Free)'
-  },
-  {
-    id: 'kilo-reflection-beam-free',
-    label: 'Beam 1.0 Reflection (1M)',
-    engine: 'custom',
-    modelStr: 'kilo/reflection/beam-free',
-    badge: 'BEAM 1M',
-    badgeColor: 'emerald',
-    icon: 'Sparkles',
-    iconColor: '#10b981',
-    description: 'Reflection Beam 1.0 Free — Deep reflective chain-of-thought with massive 1M context window'
-  },
-  {
-    id: 'kilo-nemotron-3.5-lightning-free',
-    label: 'Nemotron 3.5 Lightning (Dedicated Free)',
-    engine: 'custom',
-    modelStr: 'kilo/nvidia/nemotron-3.5-lightning-free',
-    badge: 'LIGHTNING 1M',
-    badgeColor: 'amber',
-    icon: 'Zap',
-    iconColor: '#f59e0b',
-    description: 'NVIDIA Nemotron 3.5 Lightning Alternate Dedicated Free Endpoint — 1M context high-speed reasoning'
-  },
 
   // ════════════════════════════════════════════════════════════════
-  // ⚡ GROK 4.6 (xAI Frontier Reasoning — Powered by ChatX Engine)
-  // ════════════════════════════════════════════════════════════════
-  {
-    id: 'grok-4.6',
-    label: 'Grok 4.6 (xAI)',
-    engine: 'custom',
-    modelStr: 'grok-4.6',
-    provider: 'chatx',
-    badge: 'GROK 4.6',
-    badgeColor: 'blue',
-    icon: 'Sparkles',
-    iconColor: '#3b82f6',
-    description: 'Grok 4.6 — xAI Frontier Thinking & Ultra-High Speed Reasoning (100% Free, Zero-Auth)'
-  },
-  {
-    id: 'grok-4.6-thinking',
-    label: 'Grok 4.6 Thinking (xAI)',
-    engine: 'custom',
-    modelStr: 'grok-4.6-thinking',
-    provider: 'chatx',
-    badge: 'THINKING',
-    badgeColor: 'violet',
-    icon: 'Brain',
-    iconColor: '#8b5cf6',
-    description: 'Grok 4.6 Deep Reasoning & Complex Cognitive Problem Solving (100% Free, Zero-Auth)'
-  },
-
-  // ════════════════════════════════════════════════════════════════
-  // 🌊 POOLSIDE AI MODELS (Laguna 2.1 Frontier Reasoning)
-  // ════════════════════════════════════════════════════════════════
-  {
-    id: 'poolside-laguna-s-2.1',
-    label: 'Laguna S 2.1 (Poolside)',
-    engine: 'custom',
-    modelStr: 'poolside/laguna-s-2.1',
-    badge: 'LAGUNA 2.1',
-    badgeColor: 'blue',
-    icon: 'Sparkles',
-    iconColor: '#3b82f6',
-    description: 'Laguna S 2.1 — Poolside Frontier Code & Reasoning Intelligence (100% Free)'
-  },
-  {
-    id: 'poolside-laguna-s-2.1-thinking',
-    label: 'Laguna S 2.1 Thinking (Poolside)',
-    engine: 'custom',
-    modelStr: 'poolside/laguna-s-2.1-thinking',
-    badge: 'THINKING',
-    badgeColor: 'violet',
-    icon: 'Brain',
-    iconColor: '#8b5cf6',
-    description: 'Laguna S 2.1 Deep Thought & Mathematical / Agentic Reasoning (100% Free)'
-  },
-
-  // ════════════════════════════════════════════════════════════════
-  // 🐰 SPACE BUNNY AI (Stealth Frontier Reasoning — 100% Free)
+  // 🐰 SPACE BUNNY AI (Verified Working)
   // ════════════════════════════════════════════════════════════════
   {
     id: 'space-bunny-alpha',
@@ -711,90 +286,8 @@ export const AI_MODELS: AIModel[] = [
   },
 
   // ════════════════════════════════════════════════════════════════
-  // 🚀 COHERE & OPEN FRONTIER MODELS (100% Free Verified)
+  // 🟣 OX ALPHA (Stealth Reasoning Model)
   // ════════════════════════════════════════════════════════════════
-  {
-    id: 'cohere-command-r-plus',
-    label: 'Command R+ (Cohere)',
-    engine: 'custom',
-    modelStr: 'command-r-plus-08-2024',
-    badge: 'COMMAND R+',
-    badgeColor: 'emerald',
-    icon: 'Sparkles',
-    iconColor: '#10b981',
-    description: 'Cohere Command R+ — Frontier multilingual reasoning & structured synthesis (100% Free)'
-  },
-  {
-    id: 'cohere-command-a',
-    label: 'Command A (Cohere)',
-    engine: 'custom',
-    modelStr: 'command-a-03-2025',
-    badge: 'COMMAND A',
-    badgeColor: 'teal',
-    icon: 'Zap',
-    iconColor: '#14b8a6',
-    description: 'Cohere Command A — Blazing fast agentic instruction following & reasoning (100% Free)'
-  },
-
-  {
-    id: 'deepseek-distill-qwen-32b',
-    label: 'DeepSeek R1 Distill 32B',
-    engine: 'custom',
-    modelStr: 'deepseek-distill-qwen-32b',
-    badge: 'THINKING',
-    badgeColor: 'violet',
-    icon: 'Brain',
-    iconColor: '#8b5cf6',
-    description: 'DeepSeek R1 Distill Qwen 32B — Chain-of-Thought mathematical and logical reasoning (100% Free)'
-  },
-  {
-    id: 'brave-deep-research',
-    label: 'Brave Deep Research',
-    engine: 'custom',
-    modelStr: 'brave-deep-research',
-    badge: 'RESEARCH',
-    badgeColor: 'amber',
-    icon: 'Globe',
-    iconColor: '#f59e0b',
-    description: 'Brave Deep Research — In-depth multi-source real-time autonomous research (100% Free)'
-  },
-
-  // ════════════════════════════════════════════════════════════════
-  // ⚔️ ARENA AI (Frontier Dual-Model Battle — 100% Free)
-  // ════════════════════════════════════════════════════════════════
-  {
-    id: 'arena-ai',
-    label: 'Arena AI (Dual Battle)',
-    engine: 'custom',
-    modelStr: 'arena/lmsys-battle',
-    provider: 'arena',
-    badge: 'ARENA AI',
-    badgeColor: 'amber',
-    icon: 'Swords',
-    iconColor: '#f59e0b',
-    description: 'Arena AI — Frontier side-by-side battle evaluating your prompt across two frontier models simultaneously'
-  },
-
-  // ════════════════════════════════════════════════════════════════
-  // 🌐 PERPLEXITY AI (Live Web Search & Frontier Reasoning — 100% Free)
-  // ════════════════════════════════════════════════════════════════
-
-
-  // ════════════════════════════════════════════════════════════════
-  // 🟢 META AI
-  // ════════════════════════════════════════════════════════════════
-
-  {
-    id: 'baidu-ernie-5.1',
-    label: 'Baidu Ernie 5.1',
-    engine: 'custom',
-    modelStr: 'ernie/ERINE-5.1',
-    badge: 'BAIDU',
-    badgeColor: 'red',
-    icon: 'Brain',
-    iconColor: '#ef4444',
-    description: 'Baidu ERNIE-5.1 unauthenticated SSE proxy'
-  },
   {
     id: 'oxalpha-stealth',
     label: 'Ox Alpha',
@@ -806,14 +299,6 @@ export const AI_MODELS: AIModel[] = [
     iconColor: '#6e56cf',
     description: 'Ox Alpha Stealth Reasoning Model — 1M context'
   },
-
-
-  // ════════════════════════════════════════════════════════════════
-  // 🔵 GEMINI MODELS
-  // ════════════════════════════════════════════════════════════════
-
-
-
 
 ];
 
