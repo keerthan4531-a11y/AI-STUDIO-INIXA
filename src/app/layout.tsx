@@ -37,13 +37,13 @@ export default function RootLayout({
     >
       <head>
         <link rel="icon" href="/icon-512x512.png" />
-        <meta name="theme-color" content="#09090C" />
+        <meta name="theme-color" content="#0B0C10" />
         <meta
           name="viewport"
           content="width=device-width, initial-scale=1, viewport-fit=cover"
         />
       </head>
-      <body className="bg-[#09090C] text-[#F4F4F6] font-sans antialiased">
+      <body className="bg-[#0B0C10] text-[#EAEAEA] font-sans antialiased">
         {children}
         <AdminOverlay />
       </body>

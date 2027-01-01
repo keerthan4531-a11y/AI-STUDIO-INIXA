@@ -1,7 +1,7 @@
 "use client";
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronDown, ArrowDown, Plus, X, Copy, Check, RefreshCw, Paintbrush, Brain, Code, Sparkles, Coffee, FileText, Image as ImageIcon, Wand2, Settings, BookOpen, TrendingUp, Volume2, VolumeX, Mic, AlertCircle } from 'lucide-react';
+import { ChevronDown, ArrowDown, Plus, X, Copy, Check, RefreshCw, Paintbrush, Brain, Code, Sparkles, Coffee, FileText, Image as ImageIcon, Wand2, Settings, BookOpen, TrendingUp, Volume2, VolumeX, Mic, AlertCircle, Zap, PanelRight, Command } from 'lucide-react';
 import { cn } from '../../components/common/GlassCard';
 import { InixaLogo } from '../../components/common/Logos';
 import { MessageContent } from './MessageContent';
@@ -1004,20 +1004,58 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
           activeArtifact ? (isArtifactExpanded ? "w-0 hidden lg:hidden" : "w-full lg:w-1/2 border-r border-white/10 hidden lg:flex") : "flex-1"
         )}
       >
-        {/* Subtle ambient aurora wash for empty canvas */}
+        {/* Subtle radial ambient glow behind hero/composer */}
         {isLanding && (
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 overflow-hidden"
           >
-            <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[min(920px,110vw)] h-[420px] bg-[radial-gradient(ellipse_at_center,rgba(109,124,255,0.12)_0%,rgba(109,124,255,0.03)_42%,transparent_72%)]" />
+            <div className="absolute inset-0 ambient-hero-glow" />
+          </div>
+        )}
+
+        {/* Minimal Floating Header Strip (desktop): Model Pill left + Cmd+K & Canvas right */}
+        {!isPdfActive && (
+          <div className="hidden lg:flex items-center justify-between px-5 pt-4 pb-2 absolute top-0 left-0 right-0 z-30 pointer-events-none">
+            <button
+              type="button"
+              onClick={() => setShowModelSelector(true)}
+              className="pointer-events-auto liquid-glass hover:bg-[#1B1E28]/85 h-9 pl-3 pr-2.5 rounded-full flex items-center gap-2 text-[12.5px] font-medium text-[#EAEAEA] transition-all max-w-[240px]"
+              title="Switch active model"
+            >
+              <span className="w-2 h-2 rounded-full bg-[#6D7CFF] shadow-[0_0_10px_rgba(109,124,255,0.85)] shrink-0" />
+              <span className="truncate">{currentModel.label.split(' (')[0]}</span>
+              <ChevronDown className="w-3.5 h-3.5 text-[#8E95A5] shrink-0" />
+            </button>
+
+            <div className="pointer-events-auto flex items-center gap-2">
+              {activeArtifact && (
+                <button
+                  type="button"
+                  onClick={() => setIsArtifactExpanded((prev) => !prev)}
+                  className="liquid-glass h-9 px-3 rounded-full flex items-center gap-1.5 text-[12px] font-medium text-[#EAEAEA] hover:bg-[#1B1E28]/85 transition-colors"
+                >
+                  <PanelRight className="w-3.5 h-3.5 text-[#8491FF]" />
+                  <span>{isArtifactExpanded ? 'Split view' : 'Expand canvas'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowModelSelector(true)}
+                className="liquid-glass h-9 px-3 rounded-full flex items-center gap-1.5 text-[12px] font-medium text-[#8E95A5] hover:text-[#EAEAEA] transition-colors"
+                title="Open command switcher"
+              >
+                <Command className="w-3.5 h-3.5" />
+                <span className="font-mono text-[11px]">⌘K</span>
+              </button>
+            </div>
           </div>
         )}
 
         {/* Messages */}
         {/* Header for PDF mode */}
         {isPdfActive && (
-          <div className="absolute top-0 left-0 right-0 h-11 px-4 bg-[#09090C]/85 border-b border-white/[0.065] backdrop-blur-xl z-10 flex items-center justify-center gap-2 text-[#C8C8DA]">
+          <div className="absolute top-0 left-0 right-0 h-12 px-4 bg-[#0B0C10]/85 border-b border-white/[0.06] backdrop-blur-xl z-10 flex items-center justify-center gap-2 text-[#EAEAEA]">
             <FileText className="w-3.5 h-3.5 text-[#8491FF]" />
             <span className="text-[12.5px] font-medium">Document intelligence active</span>
           </div>
@@ -1027,29 +1065,29 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
         ref={scrollContainerRef}
         className={cn(
           "relative z-10 px-4 sm:px-6",
-          isLanding ? "shrink-0 w-full" : "flex-1 overflow-y-auto hide-scrollbar pt-6 sm:pt-12 pb-4",
+          isLanding ? "shrink-0 w-full pt-8 lg:pt-12" : "flex-1 overflow-y-auto hide-scrollbar pt-6 lg:pt-16 pb-4",
           isPdfActive && "pt-16"
         )}
       >
         
-        {/* Landing */}
+        {/* Landing Hero Heading */}
         {isLanding && !isPdfMode && (
           <div className="flex flex-col items-center text-center mb-6 max-w-2xl mx-auto px-2">
             <motion.h2
               initial={{ y: 10, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
-              transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-              className="text-[clamp(2rem,4.1vw,3.1rem)] font-semibold tracking-[-0.032em] text-[#F4F4F6] leading-[1.08] [text-wrap:balance]"
+              transition={{ type: 'spring', stiffness: 320, damping: 30 }}
+              className="text-[clamp(2rem,4.1vw,3.15rem)] font-semibold tracking-[-0.034em] text-[#EAEAEA] leading-[1.08] [text-wrap:balance]"
             >
               {cleanFirstName ? `What are we building, ${cleanFirstName}?` : 'What are we building?'}
             </motion.h2>
             <motion.p
               initial={{ y: 6, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
-              transition={{ duration: 0.22, delay: 0.04 }}
-              className="mt-2.5 text-[14px] text-[#7F7F94] max-w-md"
+              transition={{ duration: 0.22, delay: 0.05 }}
+              className="mt-2.5 text-[14px] text-[#8E95A5] max-w-md"
             >
-              Ask directly, drop a file, or type <kbd className="font-mono text-[12px] px-1.5 py-0.5 rounded bg-white/[0.05] border border-white/[0.08] text-[#B8B8CC]">/</kbd> for quick commands.
+              Drop files, enable modes, or press <kbd className="font-mono text-[11.5px] px-1.5 py-0.5 rounded-md bg-[#14161D] text-[#B6BCC8]">/</kbd> for quick commands.
             </motion.p>
           </div>
         )}
@@ -1259,7 +1297,7 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
         "z-[300] pointer-events-none transition-all",
         isLanding ? "relative w-full max-w-3xl mx-auto px-4 sm:px-6 shrink-0" : "absolute bottom-0 left-0 right-0"
       )}>
-        <div className={cn("max-w-3xl mx-auto flex flex-col items-center gap-2.5", !isLanding && "px-4 pb-5 sm:pb-6 pt-10 bg-gradient-to-t from-[#09090C] via-[#09090C]/92 to-transparent")}>
+        <div className={cn("max-w-3xl mx-auto flex flex-col items-center gap-2.5", !isLanding && "px-4 pb-5 sm:pb-6 pt-10 bg-gradient-to-t from-[#0B0C10] via-[#0B0C10]/92 to-transparent")}>
           <div className="w-full pointer-events-auto flex flex-col gap-2.5">
             <input type="file" ref={fileInputRef} onChange={handleFileSelect} accept="image/*,.pdf,.docx,.txt,.csv,.json,.md,.py,.js,.ts,.jsx,.tsx,.html,.css,.xml,.yaml,.yml,.toml,.log,.sql,.sh,.bat,.c,.cpp,.h,.java,.go,.rs,.rb,.php,.swift,.kt" className="hidden" multiple />
             
@@ -1317,6 +1355,80 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* Agentic UX Layer: Live Run / Active Tasks Strip */}
+            <AnimatePresence>
+              {isAgentMode && (
+                <motion.div
+                  initial={{ opacity: 0, y: 8, scale: 0.985 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 6, scale: 0.985 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-[#14161D]/92 border border-[#6D7CFF]/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_12px_28px_-18px_rgba(109,124,255,0.45)] flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-6 h-6 rounded-lg bg-[#6D7CFF]/18 flex items-center justify-center shrink-0">
+                      <Zap className="w-3.5 h-3.5 text-[#A5B0FF]" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[12px] font-medium text-[#EAEAEA] truncate">
+                        {loading
+                          ? `Agent running · ${liveAgentSteps.length} task${liveAgentSteps.length === 1 ? '' : 's'} active`
+                          : 'Agent mode ready'}
+                      </div>
+                      <div className="text-[11px] text-[#8E95A5] truncate">
+                        {loading
+                          ? 'Coordinating tools and streaming intermediate artifacts…'
+                          : 'Multi-step planning, web grounding & artifact previews enabled'}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {!loading && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setInput('Plan and implement a clean solution with verification steps for: ');
+                            inputRef.current?.focus();
+                          }}
+                          className="h-7 px-2.5 rounded-full bg-[#1B1E28] hover:bg-[#222634] text-[11px] font-medium text-[#EAEAEA] transition-colors"
+                        >
+                          Code Plan
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setInput('Run deep research and produce a structured executive brief with citations on: ');
+                            inputRef.current?.focus();
+                          }}
+                          className="h-7 px-2.5 rounded-full bg-[#1B1E28] hover:bg-[#222634] text-[11px] font-medium text-[#EAEAEA] transition-colors"
+                        >
+                          Research Brief
+                        </button>
+                      </>
+                    )}
+                    {liveArtifacts.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const latest = liveArtifacts[liveArtifacts.length - 1];
+                          setActiveArtifact({
+                            type: latest.type || 'html',
+                            data: latest.content || '',
+                            title: latest.title || 'Agent Artifact',
+                          });
+                        }}
+                        className="h-7 px-2.5 rounded-full bg-[#6D7CFF]/18 text-[#C5CDFF] hover:bg-[#6D7CFF]/28 text-[11px] font-medium flex items-center gap-1 transition-colors"
+                      >
+                        <PanelRight className="w-3 h-3" />
+                        Canvas
+                      </button>
+                    )}
+                  </div>
                 </motion.div>
               )}
             </AnimatePresence>

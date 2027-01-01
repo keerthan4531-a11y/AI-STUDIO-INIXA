@@ -1,6 +1,6 @@
 "use client";
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React from 'react';
+import { motion } from 'framer-motion';
 import {
   Brain,
   Lightbulb,
@@ -9,9 +9,10 @@ import {
   Search,
   PenTool,
   Code2,
-  ArrowUpRight,
+  Bug,
   Compass,
-  BookOpen,
+  GitBranch,
+  ArrowUpRight,
 } from 'lucide-react';
 import { cn } from '../../components/common/GlassCard';
 
@@ -75,193 +76,130 @@ export const TOOLKIT_ITEMS: ToolkitItem[] = [
   },
 ];
 
-interface StarterPrompt {
-  label: string;
-  prompt: string;
-  action?: 'send' | 'fill';
-  hint?: 'search' | 'think' | 'agent';
-}
+export type StarterHint = 'search' | 'think' | 'agent';
 
-interface StarterCategory {
-  id: 'code' | 'research' | 'write' | 'learn';
-  label: string;
+interface BentoCardItem {
+  title: string;
+  subtitle: string;
   icon: React.ElementType;
-  prompts: StarterPrompt[];
+  badge: string;
+  prompt: string;
+  action: 'send' | 'fill';
+  hint?: StarterHint;
+  featured?: boolean;
 }
 
-const STARTER_CATEGORIES: StarterCategory[] = [
+const BENTO_STARTERS: BentoCardItem[] = [
   {
-    id: 'code',
-    label: 'Code',
+    title: 'Architect TypeScript API',
+    subtitle: 'Zod validation, error boundaries & SSE streaming',
     icon: Code2,
-    prompts: [
-      {
-        label: 'Architect a clean TypeScript API route with Zod validation and streaming SSE',
-        prompt: 'Design a clean Next.js App Router API route in TypeScript with Zod validation and SSE streaming.',
-        action: 'send',
-        hint: 'think',
-      },
-      {
-        label: 'Debug a React hydration mismatch or infinite useEffect loop in my component',
-        prompt: 'Help me debug a React error — here is the component code and message: ',
-        action: 'fill',
-      },
-      {
-        label: 'Build a responsive interactive dashboard widget with Tailwind and Framer Motion',
-        prompt: 'Build a sleek responsive analytics card widget using React, Tailwind CSS, and Framer Motion.',
-        action: 'send',
-      },
-    ],
+    badge: 'Think',
+    prompt: 'Design a clean Next.js App Router API route in TypeScript with Zod validation and SSE streaming.',
+    action: 'send',
+    hint: 'think',
   },
   {
-    id: 'research',
-    label: 'Research',
+    title: 'Debug React Hydration',
+    subtitle: 'Trace state mismatches or infinite effect loops',
+    icon: Bug,
+    badge: 'Code',
+    prompt: 'Help me debug a React hydration or effect issue — here is the component and error:\n\n',
+    action: 'fill',
+  },
+  {
+    title: 'Compare Open Models',
+    subtitle: 'Benchmark speed, context & coding strengths',
     icon: Compass,
-    prompts: [
-      {
-        label: 'Compare the strongest open-weight coding models released this year',
-        prompt: 'Compare the top open-weight coding models with strengths, latency, context window, and best use cases.',
-        action: 'send',
-        hint: 'search',
-      },
-      {
-        label: 'Break down a complex topic into a structured brief with verified citations',
-        prompt: 'Research this topic deeply and provide a structured brief with sources: ',
-        action: 'fill',
-        hint: 'search',
-      },
-      {
-        label: 'Analyze trade-offs between PostgreSQL, SQLite, and Firestore for a new SaaS',
-        prompt: 'Give a crisp decision matrix comparing PostgreSQL, SQLite, and Firestore for an early-stage web app.',
-        action: 'send',
-        hint: 'think',
-      },
-    ],
+    badge: 'Search',
+    prompt: 'Compare the strongest open-weight coding models with latency, context window, and best use cases.',
+    action: 'send',
+    hint: 'search',
   },
   {
-    id: 'write',
-    label: 'Write',
+    title: 'Plan Autonomous Task',
+    subtitle: 'Break down multi-step research & build workflows',
+    icon: Zap,
+    badge: 'Agent',
+    prompt: 'Act as an engineering agent and create a step-by-step execution plan with deliverables for: ',
+    action: 'fill',
+    hint: 'agent',
+  },
+  {
+    title: 'Summarize & Mind Map',
+    subtitle: 'Turn raw notes into key takeaways & diagrams',
+    icon: GitBranch,
+    badge: 'Think',
+    prompt: 'Summarize this text into concise takeaways and generate a clean Mermaid mind map:\n\n',
+    action: 'fill',
+    hint: 'think',
+  },
+  {
+    title: 'Draft Launch Brief',
+    subtitle: 'Shape rough bullets into crisp product copy',
     icon: PenTool,
-    prompts: [
-      {
-        label: 'Turn rough bullet notes into a clear executive summary or launch update',
-        prompt: 'Turn these rough bullet notes into a crisp, natural launch update:\n\n',
-        action: 'fill',
-      },
-      {
-        label: 'Rewrite a technical explanation so non-engineers immediately understand it',
-        prompt: 'Rewrite this technical explanation in plain, clear language for a product team:\n\n',
-        action: 'fill',
-      },
-      {
-        label: 'Draft a landing page hero headline, subheadline, and crisp CTA variations',
-        prompt: 'Draft 5 sharp landing page hero headlines, subheadlines, and CTAs for: ',
-        action: 'fill',
-      },
-    ],
-  },
-  {
-    id: 'learn',
-    label: 'Learn',
-    icon: BookOpen,
-    prompts: [
-      {
-        label: 'Summarize long text into key takeaways plus a visual Mermaid mind map',
-        prompt: 'Summarize this text into key takeaways and create a clean Mermaid mind map:\n\n',
-        action: 'fill',
-      },
-      {
-        label: 'Create a 5-question interactive quiz to test my understanding fast',
-        prompt: 'Create an interactive 5-question quiz with explanations on: ',
-        action: 'fill',
-      },
-      {
-        label: 'Build a 7-day focused study roadmap with daily hands-on milestones',
-        prompt: 'Create a practical 7-day study roadmap with daily milestones to master: ',
-        action: 'fill',
-      },
-    ],
+    badge: 'Write',
+    prompt: 'Turn these rough notes into a crisp, high-clarity product launch update:\n\n',
+    action: 'fill',
   },
 ];
 
 interface QuickStarterShelfProps {
-  onSelect: (prompt: string, action?: 'send' | 'fill', hint?: 'search' | 'think' | 'agent') => void;
+  onSelect: (prompt: string, action?: 'send' | 'fill', hint?: StarterHint) => void;
 }
 
 export function QuickStarterShelf({ onSelect }: QuickStarterShelfProps) {
-  const [activeCategoryId, setActiveCategoryId] = useState<StarterCategory['id']>('code');
-  const activeCategory =
-    STARTER_CATEGORIES.find((c) => c.id === activeCategoryId) || STARTER_CATEGORIES[0];
-
   return (
     <div className="w-full max-w-3xl mx-auto">
-      {/* Lightweight category tabs */}
-      <div
-        role="tablist"
-        aria-label="Starter categories"
-        className="flex items-center justify-center sm:justify-start gap-1 border-b border-white/[0.06] mb-1.5"
-      >
-        {STARTER_CATEGORIES.map((category) => {
-          const isActive = category.id === activeCategoryId;
-          const Icon = category.icon;
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+        {BENTO_STARTERS.map((card, idx) => {
+          const Icon = card.icon;
           return (
-            <button
-              key={category.id}
+            <motion.button
+              key={card.title}
               type="button"
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => setActiveCategoryId(category.id)}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                type: 'spring',
+                stiffness: 380,
+                damping: 30,
+                delay: idx * 0.035,
+              }}
+              whileHover={{ y: -2 }}
+              whileTap={{ scale: 0.985 }}
+              onClick={() => onSelect(card.prompt, card.action, card.hint)}
               className={cn(
-                'relative flex items-center gap-1.5 px-3 py-2 text-[12.5px] font-medium transition-colors rounded-t-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#6D7CFF]/60',
-                isActive ? 'text-[#F4F4F6]' : 'text-[#7F7F94] hover:text-[#C8C8DA]'
+                'group relative flex flex-col justify-between p-4 rounded-2xl text-left transition-colors',
+                'bg-[#14161D]/90 hover:bg-[#1B1E28] border border-white/[0.055] hover:border-[#6D7CFF]/35',
+                'shadow-[inset_0_1px_0_rgba(255,255,255,0.045)] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.09),0_16px_36px_-18px_rgba(0,0,0,0.75)]',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D7CFF]/60'
               )}
             >
-              <Icon className={cn('w-3.5 h-3.5', isActive ? 'text-[#8491FF]' : 'text-[#6E6E82]')} />
-              <span>{category.label}</span>
-              {isActive && (
-                <motion.span
-                  layoutId="starter-tab-underline"
-                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute bottom-0 left-2 right-2 h-[1.5px] bg-[#6D7CFF] rounded-full"
-                />
-              )}
-            </button>
+              <div className="flex items-start justify-between gap-2 w-full mb-3">
+                <div className="w-8 h-8 rounded-xl bg-[#1B1E28] group-hover:bg-[#6D7CFF]/15 flex items-center justify-center transition-colors">
+                  <Icon className="w-4 h-4 text-[#8E95A5] group-hover:text-[#A5B0FF] transition-colors" strokeWidth={1.85} />
+                </div>
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-white/[0.045] group-hover:bg-[#6D7CFF]/15 text-[10.5px] font-medium text-[#8E95A5] group-hover:text-[#C5CDFF] transition-colors">
+                  {card.badge}
+                </span>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-1.5">
+                  <h3 className="text-[13.5px] font-semibold tracking-[-0.01em] text-[#EAEAEA] leading-snug">
+                    {card.title}
+                  </h3>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-[#8E95A5]/0 group-hover:text-[#8491FF] transition-all shrink-0 -translate-x-1 translate-y-1 group-hover:translate-x-0 group-hover:translate-y-0" />
+                </div>
+                <p className="text-[12px] text-[#8E95A5] leading-relaxed line-clamp-2">
+                  {card.subtitle}
+                </p>
+              </div>
+            </motion.button>
           );
         })}
       </div>
-
-      {/* Hairline-ruled single-line prompt rows (no truncated boxes) */}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={activeCategory.id}
-          initial={{ opacity: 0, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -4 }}
-          transition={{ duration: 0.14 }}
-          className="divide-y divide-white/[0.05]"
-        >
-          {activeCategory.prompts.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              onClick={() => onSelect(item.prompt, item.action, item.hint)}
-              className="group w-full flex items-center justify-between gap-4 py-2.5 px-2 text-left rounded-md hover:bg-white/[0.03] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#6D7CFF]/60"
-            >
-              <span className="text-[13.5px] text-[#A9A9BC] group-hover:text-[#F4F4F6] transition-colors leading-snug">
-                {item.label}
-              </span>
-              <span className="flex items-center gap-1.5 shrink-0">
-                {item.hint && (
-                  <span className="hidden sm:inline font-mono text-[10.5px] text-[#6E6E82] group-hover:text-[#96A0FF] transition-colors">
-                    {item.hint === 'search' ? 'web' : item.hint}
-                  </span>
-                )}
-                <ArrowUpRight className="w-3.5 h-3.5 text-[#56566A] group-hover:text-[#8491FF] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
-              </span>
-            </button>
-          ))}
-        </motion.div>
-      </AnimatePresence>
     </div>
   );
 }
@@ -271,9 +209,5 @@ interface StudentToolkitProps {
 }
 
 export function StudentToolkit({ onSelect }: StudentToolkitProps) {
-  return (
-    <QuickStarterShelf
-      onSelect={(prompt) => onSelect(prompt)}
-    />
-  );
+  return <QuickStarterShelf onSelect={(prompt) => onSelect(prompt)} />;
 }

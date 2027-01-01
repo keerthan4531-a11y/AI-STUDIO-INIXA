@@ -6,67 +6,62 @@
 @tailwind utilities;
 
 /* ============================================
-   Inixa 2027 Design System — Obsidian Aurora
+   Inixa 2027 Design System — Liquid Charcoal
    ============================================ */
 
 @layer base {
   :root {
-    --background: 240 14% 4%;        /* #09090C */
-    --foreground: 240 9% 96%;        /* #F4F4F6 */
+    --background: 228 18% 5%;        /* #0B0C10 */
+    --foreground: 0 0% 92%;          /* #EAEAEA */
 
-    --card: 240 14% 7%;              /* #0F0F14 */
-    --card-foreground: 240 9% 96%;
+    --card: 227 19% 10%;             /* #14161D */
+    --card-foreground: 0 0% 92%;
 
-    --popover: 240 13% 10%;          /* #15151B */
-    --popover-foreground: 240 9% 96%;
+    --popover: 226 19% 13%;          /* #1B1E28 */
+    --popover-foreground: 0 0% 92%;
 
     --primary: 234 100% 71%;         /* #6D7CFF Electric Iris */
-    --primary-foreground: 240 14% 4%;
+    --primary-foreground: 228 18% 5%;
 
-    --secondary: 240 10% 13%;
-    --secondary-foreground: 240 8% 92%;
+    --secondary: 226 19% 13%;        /* #1B1E28 */
+    --secondary-foreground: 0 0% 92%;
 
-    --muted: 240 10% 12%;
-    --muted-foreground: 240 12% 67%; /* #A1A1B5 */
+    --muted: 227 19% 10%;
+    --muted-foreground: 222 12% 60%; /* #8E95A5 */
 
     --accent: 234 100% 71%;
-    --accent-foreground: 240 14% 4%;
+    --accent-foreground: 228 18% 5%;
 
     --destructive: 351 95% 71%;      /* #FB7185 */
-    --destructive-foreground: 240 14% 4%;
+    --destructive-foreground: 228 18% 5%;
 
-    --border: 240 10% 16%;
-    --input: 240 10% 16%;
+    --border: 226 16% 16%;
+    --input: 226 16% 16%;
     --ring: 234 100% 71%;
 
-    --radius: 0.875rem;
+    --radius: 0.95rem;
 
-    /* Sidebar */
-    --sidebar-background: 240 14% 6%; /* #0E0E12 */
-    --sidebar-foreground: 240 12% 67%;
-    --sidebar-primary: 234 100% 71%;
-    --sidebar-primary-foreground: 240 14% 4%;
-    --sidebar-accent: 240 10% 12%;
-    --sidebar-accent-foreground: 240 9% 96%;
-    --sidebar-border: 240 10% 13%;
-    --sidebar-ring: 234 100% 71%;
-
-    /* Semantic Surface & Accent Tokens */
-    --surface-canvas: #09090C;
-    --surface-rail: #0E0E12;
-    --surface-card: rgba(19, 19, 25, 0.72);
-    --surface-elevated: #15151B;
-    --surface-hover: rgba(255, 255, 255, 0.05);
-    --hairline: rgba(255, 255, 255, 0.075);
-    --hairline-strong: rgba(255, 255, 255, 0.14);
+    /* Semantic Surface Stepping (5%–8% luminance steps) */
+    --surface-canvas: #0B0C10;
+    --surface-1: #14161D;
+    --surface-2: #1B1E28;
+    --surface-3: #222634;
+    --surface-rail: rgba(20, 22, 29, 0.72);
+    --surface-card: #14161D;
+    --surface-elevated: #1B1E28;
+    --surface-hover: rgba(255, 255, 255, 0.055);
+    --hairline: rgba(255, 255, 255, 0.06);
+    --hairline-strong: rgba(255, 255, 255, 0.12);
 
     --iris: #6D7CFF;
     --iris-hover: #8491FF;
-    --iris-soft: rgba(109, 124, 255, 0.12);
-    --iris-border: rgba(109, 124, 255, 0.30);
-    --text-primary: #F4F4F6;
-    --text-secondary: #A1A1B5;
-    --text-muted: #6E6E82;
+    --iris-soft: rgba(109, 124, 255, 0.14);
+    --iris-border: rgba(109, 124, 255, 0.34);
+
+    /* Soft off-white typography (reduced eye strain) */
+    --text-primary: #EAEAEA;
+    --text-secondary: #B6BCC8;
+    --text-muted: #8E95A5;
   }
 }
 
@@ -88,57 +83,95 @@
 }
 
 /* ============================================
-   Obsidian Aurora Surface Utilities
+   Liquid Glass & Ambient Surface Utilities
    ============================================ */
 
 .architectural-grid {
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.032) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.032) 1px, transparent 1px);
+    linear-gradient(to right, rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
   background-size: 64px 64px;
 }
 
 .aurora-spotlight {
   background: radial-gradient(
-    ellipse 72% 48% at 50% -6%,
-    rgba(109, 124, 255, 0.14),
-    rgba(109, 124, 255, 0.04) 45%,
+    ellipse 68% 46% at 50% -4%,
+    rgba(109, 124, 255, 0.13),
+    rgba(72, 92, 196, 0.04) 44%,
     transparent 74%
   );
+}
+
+.ambient-hero-glow {
+  background:
+    radial-gradient(
+      ellipse 56% 42% at 50% 42%,
+      rgba(109, 124, 255, 0.12),
+      rgba(90, 108, 220, 0.045) 45%,
+      transparent 74%
+    ),
+    radial-gradient(
+      ellipse 38% 30% at 62% 36%,
+      rgba(99, 179, 237, 0.055),
+      transparent 70%
+    );
 }
 
 .aurora-corner {
   background: radial-gradient(
     circle at 82% 18%,
-    rgba(109, 124, 255, 0.09),
-    transparent 45%
+    rgba(109, 124, 255, 0.08),
+    transparent 46%
   );
 }
 
+/* Selective Liquid Glass — floating dock, header pills & prompt composer */
+.liquid-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(27, 30, 40, 0.72) 0%,
+    rgba(18, 20, 27, 0.78) 100%
+  );
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  border: 1px solid rgba(255, 255, 255, 0.065);
+  border-top-color: rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.11),
+    0 24px 60px -24px rgba(0, 0, 0, 0.78);
+}
+
 .surface-glass {
-  background: rgba(19, 19, 25, 0.72);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(20, 22, 29, 0.78);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.065);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .surface-refractive {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035) 0%, rgba(19, 19, 25, 0.78) 100%);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  border: 1px solid rgba(255, 255, 255, 0.085);
+  background: linear-gradient(
+    180deg,
+    rgba(27, 30, 40, 0.86) 0%,
+    rgba(20, 22, 29, 0.9) 100%
+  );
+  backdrop-filter: blur(22px) saturate(135%);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  border-top-color: rgba(255, 255, 255, 0.12);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.075),
-    0 20px 48px -24px rgba(0, 0, 0, 0.85);
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 24px 56px -24px rgba(0, 0, 0, 0.82);
 }
 
-.iris-ring:focus-within {
+.iris-ring:focus-within,
+.composer-focus:focus-within {
   border-color: rgba(109, 124, 255, 0.42);
+  border-top-color: rgba(145, 160, 255, 0.5);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
     0 0 0 3px rgba(109, 124, 255, 0.12),
-    0 20px 48px -18px rgba(0, 0, 0, 0.85);
+    0 28px 64px -24px rgba(0, 0, 0, 0.88);
 }
 
 .loader {
@@ -163,9 +196,8 @@
   animation: scrollBounce 2.2s ease-in-out infinite;
 }
 
-/* Legacy helpers mapped cleanly to Obsidian Aurora */
 .text-gradient-landing {
-  background: linear-gradient(180deg, #FFFFFF 0%, #B8BBD0 100%);
+  background: linear-gradient(180deg, #EAEAEA 0%, #AEB5C4 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -173,7 +205,7 @@
 
 .bg-gradient-landing {
   background: #6D7CFF;
-  color: #09090C;
+  color: #0B0C10;
 }
 
 @keyframes fadeInUp {
@@ -188,11 +220,14 @@
 }
 
 .landing-card-glow {
-  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition:
+    border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .landing-card-glow:hover {
-  border-color: rgba(109, 124, 255, 0.32);
+  border-color: rgba(109, 124, 255, 0.34);
 }
 
 /* ============================================

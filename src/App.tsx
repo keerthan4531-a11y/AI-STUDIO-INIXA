@@ -152,38 +152,39 @@ export default function App() {
   };
 
   return (
-    <div className="h-[100dvh] bg-[#09090C] text-[#F4F4F6] flex relative overflow-hidden font-sans">
+    <div className="h-[100dvh] bg-[#0B0C10] text-[#EAEAEA] flex relative overflow-hidden font-sans">
       {/* Subtle ambient iris spotlight */}
-      <div className="pointer-events-none fixed inset-0 aurora-spotlight opacity-70" aria-hidden="true" />
+      <div className="pointer-events-none fixed inset-0 aurora-spotlight opacity-60" aria-hidden="true" />
 
-      {/* Desktop Sidebar */}
+      {/* Floating Desktop Liquid Glass Dock */}
       {user && <DesktopSidebar {...sidebarProps} />}
 
       <div className="flex-1 flex flex-col min-w-0 relative h-[100dvh] bg-transparent z-10">
         {/* Mobile Header */}
-        <header className="lg:hidden sticky top-0 z-50 flex items-center justify-between h-14 px-4 bg-[#09090C]/85 backdrop-blur-xl border-b border-white/[0.065] shrink-0">
+        <header className="lg:hidden sticky top-0 z-50 flex items-center justify-between h-14 px-4 bg-[#0B0C10]/85 backdrop-blur-xl border-b border-white/[0.06] shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             {user && (
               <button
                 onClick={toggleSidebar}
                 aria-label="Toggle menu"
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#A1A1B5] hover:text-[#F4F4F6] hover:bg-white/[0.06] transition-colors shrink-0"
+                className="w-9 h-9 rounded-xl flex items-center justify-center text-[#8E95A5] hover:text-[#EAEAEA] hover:bg-white/[0.06] transition-colors shrink-0"
               >
                 {showSidebar ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
               </button>
             )}
             <InixaLogo size={19} className="text-[#A5B0FF] shrink-0" />
-            <span className="text-[15px] font-semibold tracking-tight text-[#F4F4F6] whitespace-nowrap">
+            <span className="text-[15px] font-semibold tracking-tight text-[#EAEAEA] whitespace-nowrap">
               Inixa
             </span>
           </div>
           {user && (
             <button
               onClick={() => setShowModelSelector(true)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#15151B] border border-white/[0.09] text-[12px] font-medium text-[#C8C8DA] hover:text-[#F4F4F6] transition-colors max-w-[165px]"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#14161D] border border-white/[0.08] text-[12px] font-medium text-[#EAEAEA] hover:bg-[#1B1E28] transition-colors max-w-[165px]"
             >
+              <span className="w-1.5 h-1.5 rounded-full bg-[#6D7CFF] shrink-0" />
               <span className="truncate">{currentModel.label.split(' (')[0]}</span>
-              <ChevronDown className="w-3.5 h-3.5 text-[#6E6E82] shrink-0" />
+              <ChevronDown className="w-3.5 h-3.5 text-[#8E95A5] shrink-0" />
             </button>
           )}
         </header>
