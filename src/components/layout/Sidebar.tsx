@@ -190,9 +190,15 @@ export function DesktopSidebar({
       </div>
 
       {/* Navigation groups */}
-      <nav className="flex-1 min-h-0 overflow-y-auto hide-scrollbar px-2.5 py-1.5 space-y-4">
-        {navGroups.map((group) => (
-          <div key={group.label} className="space-y-0.5">
+      <nav className="flex-1 min-h-0 overflow-y-auto hide-scrollbar px-2.5 py-2 space-y-3">
+        {navGroups.map((group, groupIdx) => (
+          <div
+            key={group.label}
+            className={cn(
+              'space-y-0.5',
+              isCollapsed && groupIdx > 0 && 'pt-2.5 border-t border-white/[0.06]'
+            )}
+          >
             {!isCollapsed && (
               <p className="px-2.5 pb-1 text-[11px] font-medium text-[#6E6E82] whitespace-nowrap">
                 {group.label}
@@ -208,17 +214,25 @@ export function DesktopSidebar({
                     vibrate(15);
                   }}
                   title={isCollapsed ? item.label : undefined}
+                  aria-label={item.label}
                   className={cn(
                     'relative flex items-center w-full h-9 rounded-lg transition-colors duration-150 border',
                     isCollapsed ? 'justify-center' : 'gap-2.5 px-2.5',
                     isActive
                       ? 'bg-[#6D7CFF]/12 text-[#F4F4F6] border-[#6D7CFF]/25'
-                      : 'text-[#A1A1B5] hover:text-[#F4F4F6] hover:bg-white/[0.045] border-transparent'
+                      : 'text-[#8F8FA5] hover:text-[#F4F4F6] hover:bg-white/[0.045] border-transparent'
                   )}
                 >
+                  {isActive && (
+                    <motion.span
+                      layoutId="sidebar-active-bar"
+                      transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                      className="absolute left-0 top-1/2 -translate-y-1/2 w-[2.5px] h-4 rounded-r-full bg-[#8491FF]"
+                    />
+                  )}
                   <item.icon
-                    className={cn('w-4 h-4 shrink-0', isActive ? 'text-[#8491FF]' : '')}
-                    strokeWidth={isActive ? 2 : 1.75}
+                    className={cn('w-4 h-4 shrink-0', isActive ? 'text-[#A5B0FF]' : '')}
+                    strokeWidth={isActive ? 2 : 1.7}
                   />
                   <motion.span
                     variants={labelVariants}

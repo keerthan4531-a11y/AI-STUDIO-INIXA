@@ -14,7 +14,7 @@ import { vibrate } from '../../utils/helpers';
 import { aiChat, aiWebSearch, type AIModel } from '../../services/aiEngine';
 import { ArtifactsPreview } from '../../components/common/ArtifactsPreview';
 import { DataChartAgent } from '../agents/DataChartAgent';
-import { StudentToolkit, TOOLKIT_ITEMS } from './StudentToolkit';
+import { QuickStarterShelf } from './StudentToolkit';
 import { BoltStyleChatInput } from '../../components/ui/bolt-style-chat';
 import { LoadingBreadcrumb } from '../../components/ui/animated-loading-svg-text-shimmer';
 import { AgentTimeline } from '../agents/AgentTimeline';
@@ -988,10 +988,32 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
   const showDeepThink = isDeepThinkModel(currentModel.id);
   const isLanding = messages.length === 1;
   const isPdfActive = isPdfMode || pdfChunks.length > 0;
+  const cleanFirstName =
+    userName && !/^(user|guest|anonymous|there)$/i.test(userName.trim())
+      ? userName.trim().split(/\s+/)[0]
+      : '';
 
   return (
     <div className="flex w-full h-full overflow-hidden relative">
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className={cn("flex flex-col h-full overflow-hidden relative transition-all duration-300", activeArtifact ? (isArtifactExpanded ? "w-0 hidden lg:hidden" : "w-full lg:w-1/2 border-r border-white/10 hidden lg:flex") : "flex-1")}>
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        className={cn(
+          "flex flex-col h-full relative transition-all duration-300",
+          isLanding ? "justify-center overflow-y-auto hide-scrollbar py-8 sm:py-12" : "overflow-hidden",
+          activeArtifact ? (isArtifactExpanded ? "w-0 hidden lg:hidden" : "w-full lg:w-1/2 border-r border-white/10 hidden lg:flex") : "flex-1"
+        )}
+      >
+        {/* Subtle ambient aurora wash for empty canvas */}
+        {isLanding && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-hidden"
+          >
+            <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[min(920px,110vw)] h-[420px] bg-[radial-gradient(ellipse_at_center,rgba(109,124,255,0.12)_0%,rgba(109,124,255,0.03)_42%,transparent_72%)]" />
+          </div>
+        )}
+
         {/* Messages */}
         {/* Header for PDF mode */}
         {isPdfActive && (
@@ -1001,54 +1023,51 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
           </div>
         )}
 
-      <div ref={scrollContainerRef} className={cn("flex-1 overflow-y-auto hide-scrollbar px-4 sm:px-6 pt-6 sm:pt-12 pb-4", isLanding && "flex flex-col justify-center", isPdfActive && "pt-16")}>
+      <div
+        ref={scrollContainerRef}
+        className={cn(
+          "relative z-10 px-4 sm:px-6",
+          isLanding ? "shrink-0 w-full" : "flex-1 overflow-y-auto hide-scrollbar pt-6 sm:pt-12 pb-4",
+          isPdfActive && "pt-16"
+        )}
+      >
         
         {/* Landing */}
         {isLanding && !isPdfMode && (
-          <div className="flex flex-col items-center justify-center text-center mt-4 sm:mt-8 mb-6 space-y-3.5 max-w-2xl mx-auto px-4">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.94 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.2 }}
-              className="w-12 h-12 rounded-2xl bg-[#6D7CFF]/12 border border-[#6D7CFF]/30 flex items-center justify-center mb-1 shadow-[0_12px_36px_-12px_rgba(109,124,255,0.5)]"
-            >
-              <InixaLogo size={24} className="text-[#A5B0FF]" />
-            </motion.div>
+          <div className="flex flex-col items-center text-center mb-6 max-w-2xl mx-auto px-2">
             <motion.h2
-              initial={{ y: 8, opacity: 0 }}
+              initial={{ y: 10, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
-              transition={{ duration: 0.22, delay: 0.03 }}
-              className="text-[clamp(1.75rem,3.6vw,2.65rem)] font-semibold tracking-[-0.025em] text-gradient-landing leading-[1.15] [text-wrap:balance]"
+              transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+              className="text-[clamp(2rem,4.1vw,3.1rem)] font-semibold tracking-[-0.032em] text-[#F4F4F6] leading-[1.08] [text-wrap:balance]"
             >
-              Where should we start, {userName || 'there'}?
+              {cleanFirstName ? `What are we building, ${cleanFirstName}?` : 'What are we building?'}
             </motion.h2>
             <motion.p
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.22, delay: 0.07 }}
-              className="text-[14px] text-[#A1A1B5] max-w-md"
+              initial={{ y: 6, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              transition={{ duration: 0.22, delay: 0.04 }}
+              className="mt-2.5 text-[14px] text-[#7F7F94] max-w-md"
             >
-              Active model: <span className="text-[#E2E2EC] font-medium">{currentModel.label.split(' (')[0]}</span>
-              <span className="mx-2 text-[#6E6E82]" aria-hidden="true">·</span>
-              <span className="font-mono text-[12.5px] text-[#6E6E82]">Cmd+K to switch</span>
+              Ask directly, drop a file, or type <kbd className="font-mono text-[12px] px-1.5 py-0.5 rounded bg-white/[0.05] border border-white/[0.08] text-[#B8B8CC]">/</kbd> for quick commands.
             </motion.p>
           </div>
         )}
 
         {isLanding && isPdfMode && (
-          <div className="flex flex-col items-center justify-center text-center mt-6 sm:mt-10 mb-6 space-y-4 max-w-xl mx-auto px-4">
-             <div className="w-12 h-12 rounded-2xl bg-[#6D7CFF]/12 border border-[#6D7CFF]/30 flex items-center justify-center">
+          <div className="flex flex-col items-center justify-center text-center mb-6 space-y-3.5 max-w-xl mx-auto px-4">
+             <div className="w-11 h-11 rounded-xl bg-[#6D7CFF]/12 border border-[#6D7CFF]/30 flex items-center justify-center">
                <FileText className="w-5 h-5 text-[#A5B0FF]" />
              </div>
-             <h2 className="text-[clamp(1.65rem,3vw,2.25rem)] font-semibold tracking-[-0.025em] text-gradient-landing [text-wrap:balance]">
+             <h2 className="text-[clamp(1.75rem,3.2vw,2.35rem)] font-semibold tracking-[-0.025em] text-[#F4F4F6] [text-wrap:balance]">
                Document Intelligence
              </h2>
-             <p className="text-[14.5px] text-[#A1A1B5] leading-relaxed">
+             <p className="text-[14.5px] text-[#8E8EA4] leading-relaxed">
                Upload PDF or Word files to extract, index, and ask grounded questions directly from your documents.
              </p>
              <button
                 onClick={() => fileInputRef.current?.click()}
-                className="mt-2 h-10 px-5 bg-[#6D7CFF] hover:bg-[#8491FF] text-[#09090C] rounded-xl flex items-center gap-2 text-[13.5px] font-semibold transition-colors shadow-[0_10px_24px_-10px_rgba(109,124,255,0.65)]"
+                className="mt-1 h-10 px-5 bg-[#6D7CFF] hover:bg-[#8491FF] text-[#09090C] rounded-xl flex items-center gap-2 text-[13.5px] font-semibold transition-colors shadow-[0_10px_24px_-10px_rgba(109,124,255,0.65)]"
              >
                 <Plus className="w-4 h-4" strokeWidth={2.2} />
                 Upload document
@@ -1232,15 +1251,15 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
             </div>
           )}
         </div>
-        <div ref={endRef} className="h-[220px] sm:h-[240px] w-full shrink-0" />
+        {!isLanding && <div ref={endRef} className="h-[220px] sm:h-[240px] w-full shrink-0" />}
       </div>
 
       {/* Input area */}
       <div className={cn(
         "z-[300] pointer-events-none transition-all",
-        isLanding ? "relative mt-2 mb-12 sm:mb-16 w-full max-w-3xl mx-auto px-4" : "absolute bottom-0 left-0 right-0"
+        isLanding ? "relative w-full max-w-3xl mx-auto px-4 sm:px-6 shrink-0" : "absolute bottom-0 left-0 right-0"
       )}>
-        <div className={cn("max-w-3xl mx-auto px-4 flex flex-col items-center gap-2.5", !isLanding && "pb-5 sm:pb-6 pt-10 bg-gradient-to-t from-[#09090C] via-[#09090C]/92 to-transparent")}>
+        <div className={cn("max-w-3xl mx-auto flex flex-col items-center gap-2.5", !isLanding && "px-4 pb-5 sm:pb-6 pt-10 bg-gradient-to-t from-[#09090C] via-[#09090C]/92 to-transparent")}>
           <div className="w-full pointer-events-auto flex flex-col gap-2.5">
             <input type="file" ref={fileInputRef} onChange={handleFileSelect} accept="image/*,.pdf,.docx,.txt,.csv,.json,.md,.py,.js,.ts,.jsx,.tsx,.html,.css,.xml,.yaml,.yml,.toml,.log,.sql,.sh,.bat,.c,.cpp,.h,.java,.go,.rs,.rb,.php,.swift,.kt" className="hidden" multiple />
             
@@ -1328,24 +1347,22 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
               onStopSpeaking={stopSpeaking}
             />
 
-            {/* Compact 2-column starter grid on landing */}
+            {/* Modern category tabs + hairline prompt rows on empty state */}
             {isLanding && !isPdfMode && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-4 w-full">
-                {TOOLKIT_ITEMS.slice(0, 4).map((p, i) => (
-                  <button
-                    key={i}
-                    onClick={() => handleSend(p.prompt)}
-                    className="group surface-glass hover:border-[#6D7CFF]/35 rounded-xl p-3.5 text-left transition-colors flex items-start gap-3"
-                  >
-                    <div className="w-8 h-8 rounded-lg bg-[#6D7CFF]/10 border border-[#6D7CFF]/20 flex items-center justify-center shrink-0 mt-0.5">
-                      <p.icon className="w-4 h-4 text-[#8491FF]" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[13px] font-medium text-[#F4F4F6] group-hover:text-white truncate">{p.title}</div>
-                      <div className="text-[12px] text-[#6E6E82] line-clamp-1 mt-0.5">{p.prompt}</div>
-                    </div>
-                  </button>
-                ))}
+              <div className="mt-4 w-full">
+                <QuickStarterShelf
+                  onSelect={(prompt, action, hint) => {
+                    if (hint === 'search') setWebSearchEnabled(true);
+                    if (hint === 'think') setDeepThinkEnabled(true);
+                    if (hint === 'agent') setIsAgentMode(true);
+                    if (action === 'send') {
+                      handleSend(prompt);
+                    } else {
+                      setInput(prompt);
+                      inputRef.current?.focus();
+                    }
+                  }}
+                />
               </div>
             )}
           </div>

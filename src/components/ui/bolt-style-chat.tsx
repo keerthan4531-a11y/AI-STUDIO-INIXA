@@ -60,12 +60,30 @@ interface BoltStyleChatInputProps {
   onStopSpeaking?: () => void;
 }
 
+interface SlashCommand {
+  id: string;
+  cmd: string;
+  label: string;
+  desc: string;
+  action: 'toggle-search' | 'toggle-think' | 'toggle-agent' | 'insert';
+  insertText?: string;
+}
+
+const SLASH_COMMANDS: SlashCommand[] = [
+  { id: 'search', cmd: '/search', label: 'Web search', desc: 'Ground answer with live sources', action: 'toggle-search' },
+  { id: 'think', cmd: '/think', label: 'Deep think', desc: 'Enable step-by-step reasoning', action: 'toggle-think' },
+  { id: 'agent', cmd: '/agent', label: 'Agent mode', desc: 'Run multi-step autonomous tasks', action: 'toggle-agent' },
+  { id: 'code', cmd: '/code', label: 'Code architect', desc: 'Draft clean production code', action: 'insert', insertText: 'Design and write production-ready code for: ' },
+  { id: 'summarize', cmd: '/summarize', label: 'Summarize & map', desc: 'Key points + Mermaid mind map', action: 'insert', insertText: 'Summarize this text into key takeaways and a Mermaid mind map:\n\n' },
+  { id: 'explain', cmd: '/explain', label: 'Explain simply', desc: 'Clear analogies without jargon', action: 'insert', insertText: 'Explain this concept clearly using simple analogies: ' },
+];
+
 export const BoltStyleChatInput = React.forwardRef(
   (props: BoltStyleChatInputProps, ref: React.Ref<HTMLTextAreaElement>) => {
     const {
       onSend = () => {},
       isLoading = false,
-      placeholder = 'Ask anything...',
+      placeholder = 'Ask anything, or type / for commands...',
       className,
       value,
       onValueChange,
@@ -90,11 +108,39 @@ export const BoltStyleChatInput = React.forwardRef(
 
     const [internalInput, setInternalInput] = useState('');
     const [showVoiceMenu, setShowVoiceMenu] = useState(false);
+    const [slashIndex, setSlashIndex] = useState(0);
     const input = value !== undefined ? value : internalInput;
     const setInput = onValueChange !== undefined ? onValueChange : setInternalInput;
 
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const voiceMenuRef = useRef<HTMLDivElement>(null);
+
+    const isSlashOpen = input.startsWith('/') && !input.includes(' ') && !input.includes('\n');
+    const slashQuery = isSlashOpen ? input.slice(1).toLowerCase() : '';
+    const filteredSlashCommands = isSlashOpen
+      ? SLASH_COMMANDS.filter(
+          (c) =>
+            c.cmd.slice(1).includes(slashQuery) ||
+            c.label.toLowerCase().includes(slashQuery)
+        )
+      : [];
+
+    const executeSlashCommand = (command: SlashCommand) => {
+      if (command.action === 'toggle-search') {
+        onToggleSearch?.();
+        setInput('');
+      } else if (command.action === 'toggle-think') {
+        onToggleThink?.();
+        setInput('');
+      } else if (command.action === 'toggle-agent') {
+        onToggleAgent?.();
+        setInput('');
+      } else if (command.insertText) {
+        setInput(command.insertText);
+      }
+      setSlashIndex(0);
+      textareaRef.current?.focus();
+    };
 
     useEffect(() => {
       if (typeof ref === 'function') ref(textareaRef.current);
@@ -129,6 +175,29 @@ export const BoltStyleChatInput = React.forwardRef(
     };
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
+      if (isSlashOpen && filteredSlashCommands.length > 0) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          setSlashIndex((prev) => (prev + 1) % filteredSlashCommands.length);
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setSlashIndex((prev) => (prev - 1 + filteredSlashCommands.length) % filteredSlashCommands.length);
+          return;
+        }
+        if (e.key === 'Enter' || e.key === 'Tab') {
+          e.preventDefault();
+          executeSlashCommand(filteredSlashCommands[slashIndex] || filteredSlashCommands[0]);
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          setInput('');
+          return;
+        }
+      }
+
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
         handleSubmit();
@@ -141,17 +210,64 @@ export const BoltStyleChatInput = React.forwardRef(
 
     return (
       <div className={cn('relative w-full max-w-3xl mx-auto', className)}>
-        <div className="surface-refractive iris-ring rounded-2xl transition-all duration-150">
+        {/* Slash command menu */}
+        <AnimatePresence>
+          {isSlashOpen && filteredSlashCommands.length > 0 && (
+            <motion.div
+              initial={{ opacity: 0, y: 6, scale: 0.99 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 4, scale: 0.99 }}
+              transition={{ duration: 0.13 }}
+              className="absolute bottom-full left-0 right-0 mb-2 surface-refractive rounded-xl p-1.5 z-50 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.9)]"
+            >
+              <div className="px-2.5 py-1 text-[11px] font-medium text-[#6E6E82]">
+                Quick commands
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-0.5">
+                {filteredSlashCommands.map((cmd, idx) => {
+                  const isHighlighted = idx === slashIndex;
+                  return (
+                    <button
+                      key={cmd.id}
+                      type="button"
+                      onMouseEnter={() => setSlashIndex(idx)}
+                      onClick={() => executeSlashCommand(cmd)}
+                      className={cn(
+                        'flex items-center justify-between gap-3 px-2.5 py-2 rounded-lg text-left transition-colors',
+                        isHighlighted
+                          ? 'bg-[#6D7CFF]/15 text-[#F4F4F6]'
+                          : 'text-[#C8C8DA] hover:bg-white/[0.04]'
+                      )}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-[12px] text-[#96A0FF]">{cmd.cmd}</span>
+                          <span className="text-[12.5px] font-medium truncate">{cmd.label}</span>
+                        </div>
+                        <div className="text-[11px] text-[#6E6E82] truncate mt-0.5">{cmd.desc}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <div className="relative bg-[#111117]/95 border border-white/[0.09] hover:border-white/[0.14] focus-within:border-[#6D7CFF]/55 rounded-2xl shadow-[inset_0_1px_0_rgba(255,255,255,0.09),0_26px_64px_-28px_rgba(0,0,0,0.92)] backdrop-blur-xl transition-all duration-150">
           {/* Textarea */}
           <div className="relative">
             <textarea
               ref={textareaRef}
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(e) => {
+                setInput(e.target.value);
+                setSlashIndex(0);
+              }}
               onKeyDown={handleKeyDown}
               placeholder={isListening ? 'Listening... speak now' : placeholder}
               className={cn(
-                'w-full resize-none bg-transparent text-[15px] leading-relaxed text-[#F4F4F6] placeholder:text-[#6E6E82] px-4 pt-4 pb-2 focus:outline-none min-h-[60px] max-h-[196px]',
+                'w-full resize-none bg-transparent text-[15px] leading-relaxed text-[#F4F4F6] placeholder:text-[#66667A] px-4 sm:px-5 pt-4 pb-2.5 focus:outline-none min-h-[64px] max-h-[196px]',
                 isListening && 'placeholder:text-[#8491FF]'
               )}
               rows={1}
@@ -175,13 +291,13 @@ export const BoltStyleChatInput = React.forwardRef(
           </div>
 
           {/* Toolbar */}
-          <div className="flex items-center justify-between gap-2 px-2.5 pb-2.5 pt-1">
+          <div className="flex items-center justify-between gap-2 px-2.5 sm:px-3 pb-2.5 pt-1 border-t border-white/[0.045]">
             {/* Left controls */}
             <div className="flex items-center gap-1 flex-wrap min-w-0">
               <button
                 type="button"
                 onClick={onFileUploadClick}
-                className="flex items-center justify-center w-8 h-8 rounded-lg text-[#A1A1B5] hover:text-[#F4F4F6] hover:bg-white/[0.06] transition-colors"
+                className="flex items-center justify-center w-8 h-8 rounded-lg text-[#9A9AB0] hover:text-[#F4F4F6] hover:bg-white/[0.06] transition-colors"
                 title="Attach files"
                 aria-label="Attach files"
               >
@@ -194,10 +310,10 @@ export const BoltStyleChatInput = React.forwardRef(
                 className={cn(
                   'h-8 rounded-lg flex items-center gap-1.5 px-2.5 text-[12.5px] font-medium transition-colors whitespace-nowrap shrink-0',
                   showSearch
-                    ? 'bg-[#6D7CFF]/15 text-[#A5B0FF] border border-[#6D7CFF]/30'
-                    : 'text-[#A1A1B5] hover:text-[#F4F4F6] hover:bg-white/[0.05] border border-transparent'
+                    ? 'bg-[#6D7CFF]/15 text-[#A5B0FF] border border-[#6D7CFF]/35'
+                    : 'text-[#9A9AB0] hover:text-[#F4F4F6] hover:bg-white/[0.05] border border-transparent'
                 )}
-                title="Toggle web search"
+                title="Toggle web search (/search)"
               >
                 <Globe className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Search</span>
@@ -209,10 +325,10 @@ export const BoltStyleChatInput = React.forwardRef(
                 className={cn(
                   'h-8 rounded-lg flex items-center gap-1.5 px-2.5 text-[12.5px] font-medium transition-colors whitespace-nowrap shrink-0',
                   showThink
-                    ? 'bg-[#6D7CFF]/15 text-[#A5B0FF] border border-[#6D7CFF]/30'
-                    : 'text-[#A1A1B5] hover:text-[#F4F4F6] hover:bg-white/[0.05] border border-transparent'
+                    ? 'bg-[#6D7CFF]/15 text-[#A5B0FF] border border-[#6D7CFF]/35'
+                    : 'text-[#9A9AB0] hover:text-[#F4F4F6] hover:bg-white/[0.05] border border-transparent'
                 )}
-                title="Toggle step-by-step reasoning"
+                title="Toggle step-by-step reasoning (/think)"
               >
                 <BrainCog className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Think</span>
@@ -224,10 +340,10 @@ export const BoltStyleChatInput = React.forwardRef(
                 className={cn(
                   'h-8 rounded-lg flex items-center gap-1.5 px-2.5 text-[12.5px] font-medium transition-colors whitespace-nowrap shrink-0',
                   showAgent
-                    ? 'bg-[#6D7CFF]/15 text-[#A5B0FF] border border-[#6D7CFF]/30'
-                    : 'text-[#A1A1B5] hover:text-[#F4F4F6] hover:bg-white/[0.05] border border-transparent'
+                    ? 'bg-[#6D7CFF]/15 text-[#A5B0FF] border border-[#6D7CFF]/35'
+                    : 'text-[#9A9AB0] hover:text-[#F4F4F6] hover:bg-white/[0.05] border border-transparent'
                 )}
-                title="Autonomous Agent Mode"
+                title="Autonomous Agent Mode (/agent)"
               >
                 <Zap className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Agent</span>
@@ -238,11 +354,14 @@ export const BoltStyleChatInput = React.forwardRef(
               <button
                 type="button"
                 onClick={onModelSelectorClick}
-                className="hidden sm:flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-[12.5px] font-medium text-[#C8C8DA] hover:text-[#F4F4F6] hover:bg-white/[0.05] transition-colors max-w-[195px]"
+                className="hidden sm:flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-[12.5px] font-medium text-[#D6D6E4] hover:text-white hover:bg-white/[0.05] transition-colors max-w-[235px]"
                 title="Switch model (Cmd+K)"
               >
                 <span className="truncate">{shortModelName}</span>
                 <ChevronDown className="w-3.5 h-3.5 text-[#6E6E82] shrink-0" />
+                <kbd className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded bg-white/[0.05] border border-white/[0.08] font-mono text-[10px] text-[#7A7A90] ml-0.5">
+                  ⌘K
+                </kbd>
               </button>
             </div>
 
