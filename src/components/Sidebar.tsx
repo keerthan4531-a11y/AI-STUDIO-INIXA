@@ -1,14 +1,14 @@
 "use client";
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, MessageSquare, Image as ImageIcon, Video, Plus, X, Settings2, FileCode, Trash2, Info, Sparkles, Code2, Mic, MoreHorizontal, Globe, BookMarked, Music, Swords, Terminal } from 'lucide-react';
+import { Search, MessageSquare, Image as ImageIcon, Video, Plus, X, Settings2, FileCode, Trash2, Info, Sparkles, Code2, Mic, MoreHorizontal, Globe, BookMarked, Swords } from 'lucide-react';
 import { cn } from './GlassCard';
 import { InixaLogo } from './Logos';
 import { vibrate } from '../utils/helpers';
 import type { UserData } from './AuthScreen';
 import type { ChatSession } from '../App';
 
-export type TabType = 'video' | 'image' | 'chat' | 'codex' | 'pdf' | 'profile' | 'about' | 'vibe' | 'api' | 'voice' | 'deep-research' | 'note-ix' | 'music' | 'auto-pilot' | 'arena' | 'claude-code';
+export type TabType = 'video' | 'image' | 'chat' | 'codex' | 'pdf' | 'profile' | 'about' | 'api' | 'voice' | 'deep-research' | 'note-ix' | 'arena';
 
 interface SidebarProps {
   user: UserData;
@@ -56,15 +56,11 @@ const transitionProps = {
 const navItems = [
   { id: 'chat', icon: MessageSquare, label: 'Chat' },
   { id: 'arena', icon: Swords, label: 'Arena', badge: 'VS' },
-  { id: 'claude-code', icon: Terminal, label: 'Claude Code', badge: 'CLI' },
   { id: 'deep-research', icon: Globe, label: 'Deep Research', badge: 'AUTO' },
-  { id: 'auto-pilot', icon: Globe, label: 'Web Auto-Pilot', badge: 'BETA' },
   { id: 'note-ix', icon: BookMarked, label: 'NOTE-IX', badge: 'STUDIO' },
-  { id: 'vibe', icon: Sparkles, label: 'Vibe Studio', badge: 'ELITE' },
   { id: 'pdf', icon: FileCode, label: 'PDF Chat', badge: 'RAG' },
   { id: 'image', icon: ImageIcon, label: 'Imagine' },
   { id: 'video', icon: Video, label: 'Video' },
-  { id: 'music', icon: Music, label: 'Neural Music', badge: 'PRO' },
   { id: 'voice', icon: Mic, label: 'Voice', badge: 'NEW' },
   { id: 'api', icon: Code2, label: 'API Service', badge: 'DEV' },
   { id: 'about', icon: Info, label: 'About & Apps', badge: 'APK' },
@@ -77,8 +73,8 @@ const navItems = [
 export function DesktopSidebar({ user, activeTab, onTabChange, onNewChat, onSelectSession, onDeleteSession, chatSessions = [], activeSessionId, onOpenModelSelector }: SidebarProps) {
   const [isCollapsed, setIsCollapsed] = useState(true);
 
-  // For vibe/note-ix, show minimal sidebar
-  if (activeTab === 'vibe' || activeTab === 'note-ix') {
+  // For note-ix, show minimal sidebar
+  if (activeTab === 'note-ix') {
     return (
       <aside className="hidden lg:flex flex-col w-[56px] items-center bg-[#08090f]/90 backdrop-blur-xl border-r border-white/[0.04] sticky top-0 z-[100] h-screen shrink-0 py-6 transition-all">
         <button onClick={() => onTabChange('chat')} className="p-2.5 bg-white/5 hover:bg-white/10 rounded-xl transition-all mb-4 group" title="Back to Chat">
@@ -171,9 +167,7 @@ export function DesktopSidebar({ user, activeTab, onTabChange, onNewChat, onSele
                 <item.icon className={cn(
                   "w-4 h-4 shrink-0 relative z-10 transition-all",
                   isActive ? "text-indigo-400" : "group-hover:scale-110",
-                  item.id === 'vibe' && isActive && "text-fuchsia-400",
                   item.id === 'note-ix' && isActive && "text-fuchsia-400",
-                  item.id === 'auto-pilot' && isActive && "text-cyan-400",
                   item.id === 'deep-research' && isActive && "text-emerald-400"
                 )} />
                 <motion.span 

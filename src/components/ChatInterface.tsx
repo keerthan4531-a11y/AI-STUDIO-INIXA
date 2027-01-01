@@ -13,7 +13,6 @@ import { ContextMenu, getMessageContextItems, useContextMenu } from './ContextMe
 import { vibrate } from '../utils/helpers';
 import { aiChat, aiWebSearch, type AIModel } from '../api/aiEngine';
 import { ArtifactsPreview } from './ArtifactsPreview';
-import { CodeSandbox } from './CodeSandbox';
 import { DataChartAgent } from './DataChartAgent';
 import { StudentToolkit, TOOLKIT_ITEMS } from './StudentToolkit';
 import { BoltStyleChatInput } from './ui/bolt-style-chat';
@@ -1327,8 +1326,6 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
                    isExpanded={isArtifactExpanded}
                    onToggleExpand={() => setIsArtifactExpanded(!isArtifactExpanded)}
                  />
-               ) : activeArtifact.type.toLowerCase() === 'python' || activeArtifact.type.toLowerCase() === 'javascript' || activeArtifact.type.toLowerCase() === 'js' ? (
-                 <CodeSandbox code={activeArtifact.data} language={activeArtifact.type} onClose={() => setActiveArtifact(null)} />
                ) : activeArtifact.type.toLowerCase() === 'json' ? (
                  (() => {
                    try {

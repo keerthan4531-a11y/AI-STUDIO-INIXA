@@ -4,9 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Menu, X, ChevronDown, Sparkles, MoreHorizontal } from 'lucide-react';
 import { ChatInterface } from './components/ChatInterface';
 import { VideoGenerator, ImageGenerator } from './components/Generators';
-import { MusicStudio } from './components/MusicStudio';
 import { ProfileScreen } from './components/ProfileScreen';
-import AutoPilotAgent from './components/AutoPilotAgent';
 import { AboutScreen } from './components/AboutScreen';
 import { AuthScreen, type UserData } from './components/AuthScreen';
 import { ModelSelector } from './components/ModelSelector';
@@ -14,14 +12,11 @@ import { DesktopSidebar, MobileSidebar, type TabType } from './components/Sideba
 import { InixaLogo } from './components/Logos';
 import { vibrate } from './utils/helpers';
 import { getSelectedModel, setSelectedModel, type AIModel } from './api/aiEngine';
-import { VibeCodeStudio } from './components/vibe';
 import { DeveloperConsole } from './components/DeveloperConsole';
 import VoiceAssistant from './components/VoiceAssistant';
 import { DeepResearchAgent } from './components/DeepResearchAgent';
 import { NoteIXLayout } from './components/note-ix/NoteIXLayout';
 import { DualLLMChat } from './components/chat/DualLLMChat';
-
-import { ClaudeCodeSetupScreen } from './components/ClaudeCodeSetupScreen';
 
 export interface ChatSession {
   id: string;
@@ -250,29 +245,12 @@ export default function App() {
                 )}
                 {activeTab === 'image' && <ImageGenerator />}
                 {activeTab === 'video' && <VideoGenerator />}
-                {activeTab === 'music' && <MusicStudio />}
-                {activeTab === 'vibe' && (
-                  <div className="flex-1 flex flex-col h-full">
-                    <div className="lg:hidden flex-1 flex flex-col items-center justify-center p-8 text-center">
-                      <div className="w-16 h-16 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center mb-6 animate-pulse">
-                        <Sparkles className="w-8 h-8 text-indigo-400" />
-                      </div>
-                      <h2 className="text-2xl font-bold text-white mb-2">Desktop Only</h2>
-                      <p className="text-white/40 max-w-xs mx-auto">Vibe Studio is an elite workspace for heavy coding. Please open this feature on a laptop or PC for the best experience.</p>
-                    </div>
-                    <div className="hidden lg:flex flex-1 flex-col h-full">
-                      <VibeCodeStudio />
-                    </div>
-                  </div>
-                )}
                 {activeTab === 'profile' && <ProfileScreen user={user} onLogout={handleLogout} />}
                 {activeTab === 'about' && <AboutScreen />}
                 {activeTab === 'api' && <DeveloperConsole />}
                 {activeTab === 'voice' && <VoiceAssistant />}
-                {activeTab === 'auto-pilot' && <AutoPilotAgent />}
                 {activeTab === 'deep-research' && <DeepResearchAgent currentModel={currentModel} setShowModelSelector={setShowModelSelector} />}
                 {activeTab === 'arena' && <DualLLMChat currentModel={currentModel} setShowModelSelector={setShowModelSelector} />}
-                {activeTab === 'claude-code' && <ClaudeCodeSetupScreen />}
               </motion.div>
             </AnimatePresence>
           )}
