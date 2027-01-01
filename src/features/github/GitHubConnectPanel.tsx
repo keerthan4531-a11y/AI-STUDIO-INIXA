@@ -17,6 +17,7 @@ import {
   Download,
   Copy,
   AlertCircle,
+  ExternalLink,
 } from 'lucide-react';
 import type { VirtualFileMap } from '@/lib/workspace/vfs';
 
@@ -462,28 +463,81 @@ export default function GitHubConnectPanel({
                   Checking GitHub session...
                 </div>
               ) : !user ? (
-                <div className="space-y-5">
-                  {/* OAuth section */}
-                  <div className="rounded-xl border border-white/[0.08] bg-[#1B1E28]/70 p-4">
+                <div className="space-y-4">
+                  {/* Primary instant path: Personal Access Token */}
+                  <form
+                    onSubmit={handlePatConnect}
+                    className="space-y-3 rounded-xl border border-[#6D7CFF]/30 bg-[#1B1E28]/80 p-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <KeyRound className="h-4 w-4 text-[#9AA6FF]" />
+                        <h3 className="text-sm font-medium text-[#EAEAEA]">
+                          Quick Connect with GitHub Token
+                        </h3>
+                        <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                          Instant
+                        </span>
+                      </div>
+                      <a
+                        href="https://github.com/settings/tokens/new?scopes=repo,read:user&description=Inixa%20Coding%20Workspace"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#6D7CFF]/15 px-2.5 py-1 text-[11px] font-medium text-[#C5CDFF] transition hover:bg-[#6D7CFF]/25"
+                      >
+                        Create token on GitHub
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+                    <p className="text-xs leading-relaxed text-[#8E95A5]">
+                      1. Click <strong className="text-[#EAEAEA]">Create token on GitHub</strong> (scopes{' '}
+                      <code className="rounded bg-white/[0.06] px-1 py-0.5 text-[#EAEAEA]">repo</code> &amp;{' '}
+                      <code className="rounded bg-white/[0.06] px-1 py-0.5 text-[#EAEAEA]">read:user</code> pre-filled).
+                      2. Paste the generated <code className="rounded bg-white/[0.06] px-1 py-0.5 text-[#EAEAEA]">ghp_</code> or{' '}
+                      <code className="rounded bg-white/[0.06] px-1 py-0.5 text-[#EAEAEA]">github_pat_</code> token below.
+                      It is encrypted server-side into an HttpOnly cookie.
+                    </p>
+                    <div className="flex gap-2">
+                      <input
+                        type="password"
+                        value={patInput}
+                        onChange={(e) => setPatInput(e.target.value)}
+                        placeholder="ghp_... or github_pat_..."
+                        autoComplete="off"
+                        className="flex-1 rounded-lg border border-white/[0.1] bg-[#0B0C10]/85 px-3 py-2 font-mono text-xs text-[#EAEAEA] placeholder:text-[#8E95A5]/60 focus:border-[#6D7CFF]/60 focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!patInput.trim() || connecting}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#6D7CFF] px-4 py-2 text-xs font-medium text-white shadow-sm shadow-[#6D7CFF]/20 transition hover:bg-[#5E6DF0] disabled:opacity-40"
+                      >
+                        {connecting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                        Connect
+                      </button>
+                    </div>
+                  </form>
+
+                  {/* OAuth Popup section */}
+                  <div className="rounded-xl border border-white/[0.08] bg-[#1B1E28]/55 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
                         <h3 className="text-sm font-medium text-[#EAEAEA]">
-                          Connect with GitHub OAuth
+                          One-Click GitHub OAuth Popup
                         </h3>
                         <p className="mt-0.5 text-xs text-[#8E95A5]">
                           {oauthConfigured
                             ? 'Opens a secure GitHub authorization popup with CSRF protection.'
-                            : 'Configure APP_URL, GITHUB_CLIENT_ID & GITHUB_CLIENT_SECRET on the server to enable OAuth.'}
+                            : 'OAuth requires GITHUB_CLIENT_ID & GITHUB_CLIENT_SECRET in server Secrets (APP_URL is ready).'}
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={handleOAuthPopup}
                         disabled={!oauthConfigured || connecting}
-                        className="inline-flex items-center gap-2 rounded-lg bg-[#6D7CFF] px-3.5 py-2 text-xs font-medium text-white transition hover:bg-[#5E6DF0] disabled:cursor-not-allowed disabled:opacity-40"
+                        className="inline-flex items-center gap-2 rounded-lg bg-white/[0.1] px-3.5 py-2 text-xs font-medium text-[#EAEAEA] transition hover:bg-white/[0.16] disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <GitHubMark className="h-3.5 w-3.5" />
-                        Authorize GitHub
+                        {oauthConfigured ? 'Authorize GitHub' : 'OAuth Not Configured'}
                       </button>
                     </div>
                     <div className="mt-3 flex items-center justify-between gap-2 rounded-lg bg-[#0B0C10]/70 px-3 py-2 text-[11px]">
@@ -509,48 +563,6 @@ export default function GitHubConnectPanel({
                       </button>
                     </div>
                   </div>
-
-                  {/* PAT section */}
-                  <form
-                    onSubmit={handlePatConnect}
-                    className="space-y-3 rounded-xl border border-white/[0.08] bg-[#1B1E28]/70 p-4"
-                  >
-                    <div className="flex items-center gap-2">
-                      <KeyRound className="h-4 w-4 text-[#9AA6FF]" />
-                      <h3 className="text-sm font-medium text-[#EAEAEA]">
-                        Or Connect with Personal Access Token
-                      </h3>
-                    </div>
-                    <p className="text-xs text-[#8E95A5]">
-                      Use a Fine-Grained or classic GitHub token with repository{' '}
-                      <code className="rounded bg-white/[0.06] px-1 py-0.5 text-[#EAEAEA]">
-                        Contents
-                      </code>{' '}
-                      and{' '}
-                      <code className="rounded bg-white/[0.06] px-1 py-0.5 text-[#EAEAEA]">
-                        Pull requests
-                      </code>{' '}
-                      write access. It is encrypted immediately into an HttpOnly cookie.
-                    </p>
-                    <div className="flex gap-2">
-                      <input
-                        type="password"
-                        value={patInput}
-                        onChange={(e) => setPatInput(e.target.value)}
-                        placeholder="github_pat_... or ghp_..."
-                        autoComplete="off"
-                        className="flex-1 rounded-lg border border-white/[0.08] bg-[#0B0C10]/80 px-3 py-2 font-mono text-xs text-[#EAEAEA] placeholder:text-[#8E95A5]/60 focus:border-[#6D7CFF]/60 focus:outline-none"
-                      />
-                      <button
-                        type="submit"
-                        disabled={!patInput.trim() || connecting}
-                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-white/[0.12] px-4 py-2 text-xs font-medium text-[#EAEAEA] transition hover:bg-white/[0.18] disabled:opacity-40"
-                      >
-                        {connecting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                        Connect
-                      </button>
-                    </div>
-                  </form>
                 </div>
               ) : selectedRepo ? (
                 /* Repo file picker */

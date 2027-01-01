@@ -1,13 +1,7 @@
 'use client';
 
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import {
-  SandpackProvider,
-  SandpackLayout,
-  SandpackPreview,
-  SandpackConsole,
-} from '@codesandbox/sandpack-react';
 import {
   FileCode2,
   FolderTree,
@@ -38,7 +32,6 @@ import {
   loadWorkspaceFiles,
   saveWorkspaceFiles,
   normalizeVirtualPath,
-  getWebSandpackFiles,
   STARTER_REACT_FILES,
   type VirtualFileMap,
 } from '@/lib/workspace/vfs';
@@ -49,6 +42,15 @@ import GitHubConnectPanel, {
   GitHubMark,
   type GitHubConnectedUser,
 } from '../github/GitHubConnectPanel';
+import { LocalLivePreview, type PreviewConsoleEntry } from './LocalLivePreview';
+import { CausalTraceCard } from '../agents/CausalTraceCard';
+import {
+  buildTraceFromSteps,
+  recordAgentTrace,
+  recommendSmartModel,
+  type AgentRunTrace,
+  type SmartRouteRecommendation,
+} from '@/lib/arena/telemetry';
 
 interface CodingWorkspaceProps {
   currentModel: AIModel;
@@ -63,6 +65,7 @@ interface WorkspaceMessage {
   artifacts?: AgentArtifact[];
   retriesUsed?: number;
   durationMs?: number;
+  trace?: AgentRunTrace;
 }
 
 type RightTab = 'preview' | 'code' | 'python' | 'console';
@@ -140,8 +143,17 @@ export function CodingWorkspace({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, liveSteps]);
 
+  // Local Live Preview Console state
+  const [consoleEntries, setConsoleEntries] = useState<PreviewConsoleEntry[]>([]);
+  const [smartHint, setSmartHint] = useState<SmartRouteRecommendation | null>(null);
+  const handleConsoleEntry = useCallback((entry: PreviewConsoleEntry) => {
+    setConsoleEntries((prev) => [...prev.slice(-199), entry]);
+  }, []);
+  const handleClearConsole = useCallback(() => {
+    setConsoleEntries([]);
+  }, []);
+
   const sortedPaths = useMemo(() => Object.keys(files).sort(), [files]);
-  const sandpackFiles = useMemo(() => getWebSandpackFiles(files), [files]);
   const pendingDiffs = useMemo(
     () => (ghBaseline ? computeFileDiffs(ghBaseline, files) : []),
     [ghBaseline, files]
@@ -389,6 +401,21 @@ export function CodingWorkspace({
       }
 
       msgSeqRef.current += 1;
+      const traceId = `ws-${msgSeqRef.current}`;
+      const runTrace = buildTraceFromSteps({
+        id: traceId,
+        modelId: currentModel.id,
+        modelLabel: currentModel.label.split(' (')[0],
+        mode: 'workspace',
+        steps: stepAcc,
+        retriesUsed,
+        durationMs: durationMs || stepAcc.reduce((sum, s) => sum + (s.durationMs || 0), 0),
+        timestamp: msgSeqRef.current,
+      });
+      recordAgentTrace(runTrace);
+      const rec = recommendSmartModel(currentModel.id);
+      if (rec?.shouldSwitch) setSmartHint(rec);
+
       setMessages((prev) => [
         ...prev,
         {
@@ -398,7 +425,8 @@ export function CodingWorkspace({
           steps: [...stepAcc],
           artifacts: [...artifactAcc],
           retriesUsed,
-          durationMs,
+          durationMs: runTrace.durationMs,
+          trace: runTrace,
         },
       ]);
     } catch (err: unknown) {
@@ -466,7 +494,7 @@ export function CodingWorkspace({
               Coding Workspace
             </h1>
             <p className="text-[11px] text-[#8E95A5] truncate hidden sm:block">
-              Virtual FS · Live Sandpack · Browser Python (Pyodide)
+              Virtual FS · Instant Local Preview · Browser Python (Pyodide)
             </p>
           </div>
         </div>
@@ -599,6 +627,33 @@ export function CodingWorkspace({
         </div>
       )}
 
+      {/* Smart Routing Recommendation Banner (Phase 4) */}
+      {smartHint?.shouldSwitch && (
+        <div className="px-4 py-2 border-b border-amber-500/20 bg-amber-500/10 flex items-center justify-between gap-3 text-xs shrink-0">
+          <div className="flex items-center gap-2 min-w-0 text-amber-200">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+            <span className="truncate">{smartHint.reason}</span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowModelSelector(true)}
+              className="rounded-md bg-amber-500/20 hover:bg-amber-500/30 px-2.5 py-1 text-[11px] font-medium text-amber-100 transition-colors"
+            >
+              Switch Model
+            </button>
+            <button
+              type="button"
+              onClick={() => setSmartHint(null)}
+              aria-label="Dismiss routing suggestion"
+              className="p-1 rounded text-amber-300/70 hover:text-amber-100 transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Split View */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {/* LEFT: Autonomous Agent Copilot */}
@@ -653,7 +708,15 @@ export function CodingWorkspace({
                     <div className="px-3.5 py-3 rounded-2xl bg-[#14161D] text-[13px] text-[#EAEAEA] leading-relaxed whitespace-pre-wrap">
                       {msg.content}
                     </div>
-                    {(msg.durationMs || msg.retriesUsed) ? (
+                    {msg.trace ? (
+                      <CausalTraceCard
+                        trace={msg.trace}
+                        onFeedbackChange={() => {
+                          const rec = recommendSmartModel(currentModel.id);
+                          setSmartHint(rec?.shouldSwitch ? rec : null);
+                        }}
+                      />
+                    ) : (msg.durationMs || msg.retriesUsed) ? (
                       <div className="flex items-center gap-3 px-1 text-[10.5px] font-mono text-[#8E95A5] tabular-nums">
                         {msg.durationMs ? <span>{(msg.durationMs / 1000).toFixed(1)}s</span> : null}
                         {msg.retriesUsed ? (
@@ -912,39 +975,54 @@ export function CodingWorkspace({
 
             {/* Right Main Panel */}
             <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
-              {(rightTab === 'preview' || rightTab === 'console') && (
-                <div className="flex-1 min-h-0 w-full">
-                  <SandpackProvider
-                    key={`sp-${sandpackVersion}`}
-                    template="react-ts"
-                    theme="dark"
-                    files={sandpackFiles}
-                    options={{
-                      activeFile: activeFile.endsWith('.py') ? '/App.tsx' : activeFile,
-                    }}
-                  >
-                    <SandpackLayout
-                      style={{
-                        height: '100%',
-                        border: 'none',
-                        borderRadius: 0,
-                        background: '#0B0C10',
-                      }}
+              <div className={cn('flex-1 min-h-0 w-full', rightTab === 'preview' ? 'flex flex-col' : 'hidden')}>
+                <LocalLivePreview
+                  files={files}
+                  reloadKey={sandpackVersion}
+                  onConsoleEntry={handleConsoleEntry}
+                  onClearConsole={handleClearConsole}
+                />
+              </div>
+
+              {rightTab === 'console' && (
+                <div className="flex-1 min-h-0 flex flex-col bg-[#0B0C10]">
+                  <div className="h-9 px-3.5 border-b border-white/[0.06] bg-[#14161D]/80 flex items-center justify-between text-[11px]">
+                    <span className="flex items-center gap-1.5 font-medium text-[#8E95A5]">
+                      <Terminal className="w-3.5 h-3.5" />
+                      Preview Console ({consoleEntries.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleClearConsole}
+                      className="text-[#8E95A5] hover:text-[#EAEAEA] transition-colors"
                     >
-                      {rightTab === 'preview' ? (
-                        <SandpackPreview
-                          showNavigator
-                          showRefreshButton
-                          showOpenInCodeSandbox={false}
-                          style={{ height: '100%', width: '100%' }}
-                        />
-                      ) : (
-                        <SandpackConsole
-                          style={{ height: '100%', width: '100%', background: '#0B0C10' }}
-                        />
-                      )}
-                    </SandpackLayout>
-                  </SandpackProvider>
+                      Clear
+                    </button>
+                  </div>
+                  <div className="flex-1 overflow-y-auto p-3.5 font-mono text-[12px] space-y-1.5">
+                    {consoleEntries.length === 0 ? (
+                      <div className="text-[#8E95A5]">
+                        No console logs yet. Logs and runtime errors from the live preview appear here automatically.
+                      </div>
+                    ) : (
+                      consoleEntries.map((entry) => (
+                        <div
+                          key={entry.id}
+                          className={cn(
+                            'rounded-md px-2.5 py-1.5 whitespace-pre-wrap break-words',
+                            entry.level === 'error'
+                              ? 'bg-rose-500/12 text-rose-200 border border-rose-500/20'
+                              : entry.level === 'warn'
+                                ? 'bg-amber-500/12 text-amber-200 border border-amber-500/20'
+                                : 'bg-white/[0.03] text-[#EAEAEA]'
+                          )}
+                        >
+                          <span className="mr-2 text-[10px] uppercase opacity-60">{entry.level}</span>
+                          {entry.message}
+                        </div>
+                      ))
+                    )}
+                  </div>
                 </div>
               )}
 

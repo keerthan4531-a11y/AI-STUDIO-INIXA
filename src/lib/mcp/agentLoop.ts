@@ -55,10 +55,19 @@ Include a "plan": ["step 1", "step 2", "step 3"] array alongside your first acti
 
 RULES:
 1. Never pretend to know live current events without using \`web_search\`.
-2. In workspace mode, inspect or patch the real virtual files using \`write_file\` / \`patch_file\` / \`read_file\` — do NOT just dump unapplied code in chat.
-3. Keep React files compatible with Sandpack React + TypeScript (inline styles or standard CSS — avoid importing packages that aren't installed unless standard React / lucide-react).
-4. If a tool returns an error, self-heal by analyzing the error and retrying cleanly with corrected input.
-5. Always reply in the user's language (English, Tamil, or Tanglish).`;
+2. In workspace mode, ALWAYS apply edits using \`write_file\` / \`patch_file\` — do NOT dump unapplied code or raw JSON in chat.
+3. Example workspace write_file call:
+\`\`\`json
+{
+  "plan": ["Create /components/TimerCard.tsx", "Render TimerCard in /App.tsx"],
+  "thought": "Creating the Pomodoro timer component.",
+  "action": "write_file",
+  "action_input": { "path": "/components/TimerCard.tsx", "content": "import React from 'react';\\nexport function TimerCard() { return <div>Timer</div>; }" }
+}
+\`\`\`
+4. Keep React files compatible with our in-browser React 18 + TypeScript sandbox (use \`react\`, inline styles or local CSS — avoid importing external npm packages like framer-motion or charting libraries unless already in workspace).
+5. If a tool returns an error, self-heal by analyzing the error and retrying cleanly with corrected input.
+6. Always reply in the user's language (English, Tamil, or Tanglish).`;
 
 function extractJsonAction(raw: string): { ok: true; payload: Record<string, unknown> } | { ok: false; error: string } {
   const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
@@ -294,7 +303,129 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
       emit('agent_thought', thoughtStep);
     }
 
-    // 5. Final Answer reached
+    // 5. Handle alternate batch file-map responses (e.g. { message, files: { "/App.tsx": "..." } })
+    if (
+      mode === 'workspace' &&
+      actionPayload.files &&
+      typeof actionPayload.files === 'object' &&
+      !Array.isArray(actionPayload.files)
+    ) {
+      const filesObj = actionPayload.files as Record<string, unknown>;
+      const writtenPaths: string[] = [];
+      for (const [rawPath, rawContent] of Object.entries(filesObj)) {
+        const normalized = normalizeVirtualPath(rawPath);
+        if (!normalized || typeof rawContent !== 'string') continue;
+        vfs[normalized] = rawContent;
+        writtenPaths.push(normalized);
+        const fileStep: AgentStep = {
+          id: `${stepId}-file-${writtenPaths.length}`,
+          type: 'tool_call',
+          title: `write file`,
+          toolName: 'write_file',
+          toolArgs: { path: normalized, bytes: rawContent.length },
+          toolResult: { success: true, data: { path: normalized, bytes: rawContent.length } },
+          status: 'completed',
+          timestamp: Date.now(),
+          durationMs: Date.now() - stepStartTime,
+        };
+        steps.push(fileStep);
+        emit('tool_call_result', fileStep);
+        emit('file_updated', { path: normalized, content: rawContent });
+
+        const artifact: AgentArtifact = {
+          id: `file-${Date.now()}-${writtenPaths.length}`,
+          title: normalized,
+          type: 'file',
+          content: rawContent,
+          meta: { size: rawContent.length },
+        };
+        artifacts.push(artifact);
+        emit('artifact_created', artifact);
+      }
+
+      if (writtenPaths.length > 0) {
+        const summaryText =
+          (typeof actionPayload.final_answer === 'string' && actionPayload.final_answer.trim()) ||
+          (typeof actionPayload.message === 'string' && actionPayload.message.trim()) ||
+          (typeof actionPayload.summary === 'string' && actionPayload.summary.trim()) ||
+          `Updated ${writtenPaths.length} file${writtenPaths.length === 1 ? '' : 's'}: ${writtenPaths.join(', ')}. Live preview updated.`;
+        finalAnswer = summaryText;
+        const doneStep: AgentStep = {
+          id: `${stepId}-answer`,
+          type: 'answer',
+          title: 'Files Applied',
+          content: finalAnswer,
+          status: 'completed',
+          timestamp: Date.now(),
+          durationMs: Date.now() - stepStartTime,
+        };
+        steps.push(doneStep);
+        emit('step_completed', doneStep);
+        break;
+      }
+    }
+
+    // 5b. Handle file_edits / changes arrays (e.g. { edits: [{ path, content }] })
+    const batchEdits = Array.isArray(actionPayload.file_edits)
+      ? actionPayload.file_edits
+      : Array.isArray(actionPayload.tool_calls)
+        ? actionPayload.tool_calls
+        : null;
+    if (mode === 'workspace' && batchEdits && batchEdits.length > 0) {
+      const appliedPaths: string[] = [];
+      for (let idx = 0; idx < batchEdits.length; idx++) {
+        const item = batchEdits[idx];
+        if (!item || typeof item !== 'object') continue;
+        const rec = item as Record<string, unknown>;
+        const args =
+          rec.action_input && typeof rec.action_input === 'object'
+            ? (rec.action_input as Record<string, unknown>)
+            : rec.arguments && typeof rec.arguments === 'object'
+              ? (rec.arguments as Record<string, unknown>)
+              : rec;
+        const rawPath = typeof args.path === 'string' ? args.path : '';
+        const content = typeof args.content === 'string' ? args.content : null;
+        const normalized = normalizeVirtualPath(rawPath);
+        if (normalized && content !== null) {
+          vfs[normalized] = content;
+          appliedPaths.push(normalized);
+          const fileStep: AgentStep = {
+            id: `${stepId}-batch-${idx + 1}`,
+            type: 'tool_call',
+            title: 'write file',
+            toolName: 'write_file',
+            toolArgs: { path: normalized, bytes: content.length },
+            toolResult: { success: true, data: { path: normalized, bytes: content.length } },
+            status: 'completed',
+            timestamp: Date.now(),
+            durationMs: Date.now() - stepStartTime,
+          };
+          steps.push(fileStep);
+          emit('tool_call_result', fileStep);
+          emit('file_updated', { path: normalized, content });
+        }
+      }
+      if (appliedPaths.length > 0) {
+        finalAnswer =
+          (typeof actionPayload.final_answer === 'string' && actionPayload.final_answer.trim()) ||
+          (typeof actionPayload.message === 'string' && actionPayload.message.trim()) ||
+          `Applied updates to ${appliedPaths.join(', ')}. Live preview updated.`;
+        const doneStep: AgentStep = {
+          id: `${stepId}-answer`,
+          type: 'answer',
+          title: 'Files Applied',
+          content: finalAnswer,
+          status: 'completed',
+          timestamp: Date.now(),
+          durationMs: Date.now() - stepStartTime,
+        };
+        steps.push(doneStep);
+        emit('step_completed', doneStep);
+        break;
+      }
+    }
+
+    // 5c. Final Answer reached
     if (actionPayload.final_answer || actionPayload.action === 'final_answer') {
       finalAnswer =
         typeof actionPayload.final_answer === 'string'
@@ -314,6 +445,20 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
       steps.push(answerStep);
       emit('step_completed', answerStep);
       break;
+    }
+
+    // 5d. Handle direct single-file object ({ path, content }) without action wrapper
+    if (
+      mode === 'workspace' &&
+      !actionPayload.action &&
+      typeof actionPayload.path === 'string' &&
+      typeof actionPayload.content === 'string'
+    ) {
+      actionPayload.action = 'write_file';
+      actionPayload.action_input = {
+        path: actionPayload.path,
+        content: actionPayload.content,
+      };
     }
 
     // 6. Execute Tool Call (built-in workspace tools OR MCP tools)
@@ -458,7 +603,13 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
       continue;
     }
 
-    finalAnswer = llmResponseText;
+    // Avoid dumping raw JSON objects into the workspace chat bubble
+    const cleanFallback =
+      (typeof actionPayload.message === 'string' && actionPayload.message.trim()) ||
+      (typeof actionPayload.summary === 'string' && actionPayload.summary.trim()) ||
+      (typeof actionPayload.thought === 'string' && actionPayload.thought.trim()) ||
+      '';
+    finalAnswer = cleanFallback || llmResponseText;
     break;
   }
 

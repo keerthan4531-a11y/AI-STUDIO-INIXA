@@ -1136,7 +1136,7 @@ export const aiChat = async (
           try {
             const errData = await res.json();
             const errMsg = errData.reply || errData.error || `HTTP ${res.status}`;
-            console.error(`[aiChat Client] Server returned error:`, errMsg);
+            console.warn(`[aiChat Client] Server returned error:`, errMsg);
             return typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg);
           } catch {
             const textErr = await res.text().catch(() => '');

@@ -19,6 +19,8 @@ import { cn } from '../../components/common/GlassCard';
 import { MessageContent } from './MessageContent';
 import { aiChat, AI_MODELS, type AIModel } from '../../services/aiEngine';
 import { vibrate } from '../../utils/helpers';
+import { AgentArenaMode } from '../arena/AgentArenaMode';
+import { ArenaLeaderboard } from '../arena/ArenaLeaderboard';
 
 interface BattleRound {
   prompt: string;
@@ -246,6 +248,8 @@ function ResponseCard({
   );
 }
 
+const getNowMs = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+
 const STARTER_PROMPTS = [
   'Compare REST vs GraphQL for a mobile app backend',
   'Explain quantum entanglement in 3 simple analogies',
@@ -282,6 +286,8 @@ export function DualLLMChat({
   const [mobileTab, setMobileTab] = useState<'a' | 'b'>('a');
   const [scoreA, setScoreA] = useState(0);
   const [scoreB, setScoreB] = useState(0);
+  const [arenaMode, setArenaMode] = useState<'agent' | 'text' | 'leaderboard'>('agent');
+  const [statsTick, setStatsTick] = useState(0);
   const endRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -314,7 +320,7 @@ export function DualLLMChat({
     setDoneB(false);
 
     const msgs = [{ role: 'user', content: text }];
-    const startTime = Date.now();
+    const startTime = getNowMs();
     let resultA = '';
     let resultB = '';
     let errorA = false;
@@ -331,13 +337,13 @@ export function DualLLMChat({
     )
       .then((r) => {
         resultA = r.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
-        timeA = Date.now() - startTime;
+        timeA = Math.round(getNowMs() - startTime);
         setDoneA(true);
       })
-      .catch((err: any) => {
+      .catch((err: unknown) => {
         errorA = true;
-        resultA = err?.message || 'Model failed to respond.';
-        timeA = Date.now() - startTime;
+        resultA = err instanceof Error ? err.message : 'Model failed to respond.';
+        timeA = Math.round(getNowMs() - startTime);
         setDoneA(true);
       });
 
@@ -350,13 +356,13 @@ export function DualLLMChat({
     )
       .then((r) => {
         resultB = r.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
-        timeB = Date.now() - startTime;
+        timeB = Math.round(getNowMs() - startTime);
         setDoneB(true);
       })
-      .catch((err: any) => {
+      .catch((err: unknown) => {
         errorB = true;
-        resultB = err?.message || 'Model failed to respond.';
-        timeB = Date.now() - startTime;
+        resultB = err instanceof Error ? err.message : 'Model failed to respond.';
+        timeB = Math.round(getNowMs() - startTime);
         setDoneB(true);
       });
 
@@ -406,22 +412,64 @@ export function DualLLMChat({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            <ModelPicker model={modelA} onSelect={setModelA} side="a" />
-            <button
-              type="button"
-              onClick={handleSwapModels}
-              title="Swap models"
-              aria-label="Swap models"
-              className="w-8 h-8 rounded-lg border border-white/[0.09] bg-[#15151B] hover:bg-white/[0.08] text-[#A1A1B5] hover:text-[#F4F4F6] flex items-center justify-center transition-colors"
-            >
-              <ArrowLeftRight className="w-3.5 h-3.5" />
-            </button>
-            <ModelPicker model={modelB} onSelect={setModelB} side="b" />
+          <div className="flex items-center gap-2.5 flex-wrap">
+            {/* Arena Mode Segmented Switcher */}
+            <div className="flex items-center p-0.5 rounded-full bg-[#14161D] border border-white/[0.08]">
+              {(
+                [
+                  { id: 'agent', label: 'Agent Arena' },
+                  { id: 'text', label: 'Text Battle' },
+                  { id: 'leaderboard', label: 'Leaderboard' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setArenaMode(tab.id)}
+                  className={cn(
+                    'px-3 py-1 rounded-full text-[11.5px] font-medium transition-colors whitespace-nowrap',
+                    arenaMode === tab.id
+                      ? 'bg-[#6D7CFF] text-white'
+                      : 'text-[#8E95A5] hover:text-[#EAEAEA]'
+                  )}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {arenaMode === 'text' && (
+              <>
+                <ModelPicker model={modelA} onSelect={setModelA} side="a" />
+                <button
+                  type="button"
+                  onClick={handleSwapModels}
+                  title="Swap models"
+                  aria-label="Swap models"
+                  className="w-8 h-8 rounded-lg border border-white/[0.09] bg-[#15151B] hover:bg-white/[0.08] text-[#A1A1B5] hover:text-[#F4F4F6] flex items-center justify-center transition-colors"
+                >
+                  <ArrowLeftRight className="w-3.5 h-3.5" />
+                </button>
+                <ModelPicker model={modelB} onSelect={setModelB} side="b" />
+              </>
+            )}
           </div>
         </div>
       </div>
 
+      {arenaMode === 'agent' ? (
+        <div className="flex-1 overflow-y-auto hide-scrollbar px-4 sm:px-6 py-5">
+          <AgentArenaMode
+            currentModel={currentModel}
+            onStatsUpdated={() => setStatsTick((t) => t + 1)}
+          />
+        </div>
+      ) : arenaMode === 'leaderboard' ? (
+        <div className="flex-1 overflow-y-auto hide-scrollbar px-4 sm:px-6 py-5">
+          <ArenaLeaderboard refreshKey={statsTick} />
+        </div>
+      ) : (
+        <>
       {/* Main arena area */}
       <div className="flex-1 overflow-y-auto hide-scrollbar px-4 sm:px-6 py-6">
         <div className="max-w-6xl mx-auto space-y-8">
@@ -617,6 +665,8 @@ export function DualLLMChat({
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

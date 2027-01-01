@@ -72,9 +72,8 @@ export async function POST(req: NextRequest) {
     }
 
     const encoder = new TextEncoder();
-    const host = req.headers.get('host') || '127.0.0.1:3000';
-    const protocol = host.includes('localhost') || host.includes('127.0.0.1') ? 'http' : 'https';
-    const baseUrl = `${protocol}://${host}`;
+    const internalPort = process.env.PORT || '3000';
+    const baseUrl = `http://127.0.0.1:${internalPort}`;
     const abortController = new AbortController();
 
     req.signal.addEventListener('abort', () => {

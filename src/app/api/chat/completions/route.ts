@@ -2021,15 +2021,49 @@ export async function POST(req: Request) {
 
       if (!proxyResponse.ok) {
         const oxErr = await proxyResponse.text();
-        console.error(`[OxAlpha Route] OxAlpha HTTP ${proxyResponse.status}:`, oxErr);
         const isTurnstile = proxyResponse.status === 428 && oxErr.includes('turnstile_required');
-        const friendlyReply = isTurnstile
-          ? '⚠️ Ox Alpha reached its 2-message unverified limit on this server IP (verification required by oxalpha.com). Please switch to another model (e.g., Space Bunny Alpha, GPT-6 Luna, Claude Sonnet 4.5, or DeepSeek V4 Flash) or verify directly on oxalpha.com/chat.'
-          : `⚠️ OxAlpha Error (GLM 5.3) [HTTP ${proxyResponse.status}]: ${oxErr.slice(0, 300)}`;
-        return NextResponse.json(
-          { error: isTurnstile ? 'Ox Alpha requires verification after 2 messages on this IP.' : `OxAlpha HTTP ${proxyResponse.status}: ${oxErr}`, reply: friendlyReply },
-          { status: proxyResponse.status, headers: { 'X-RateLimit-Limit': String(maxRequests), 'X-RateLimit-Remaining': String(remaining), 'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)) } }
-        );
+        if (isTurnstile) {
+          console.warn('[OxAlpha Route] Turnstile limit reached on server IP; failing over cleanly.');
+          try {
+            proxyResponse = await executeOneSearchChat('onesearch/claude-sonnet-4-5', chatMessages, stream === true);
+          } catch {
+            try {
+              proxyResponse = await executeGaiChat('gai/deepseek-v4-flash', chatMessages, stream === true);
+            } catch {
+              return NextResponse.json(
+                {
+                  error: 'Ox Alpha requires verification after 2 messages on this IP.',
+                  reply:
+                    '⚠️ Ox Alpha reached its 2-message unverified limit on this server IP (verification required by oxalpha.com). Please switch to another model (e.g., Space Bunny Alpha, GPT-6 Luna, Claude Sonnet 4.5, or DeepSeek V4 Flash) or verify directly on oxalpha.com/chat.',
+                },
+                {
+                  status: 428,
+                  headers: {
+                    'X-RateLimit-Limit': String(maxRequests),
+                    'X-RateLimit-Remaining': String(remaining),
+                    'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)),
+                  },
+                }
+              );
+            }
+          }
+        } else {
+          console.warn(`[OxAlpha Route] OxAlpha HTTP ${proxyResponse.status}:`, oxErr.slice(0, 200));
+          return NextResponse.json(
+            {
+              error: `OxAlpha HTTP ${proxyResponse.status}: ${oxErr}`,
+              reply: `⚠️ OxAlpha Error (GLM 5.3) [HTTP ${proxyResponse.status}]: ${oxErr.slice(0, 300)}`,
+            },
+            {
+              status: proxyResponse.status,
+              headers: {
+                'X-RateLimit-Limit': String(maxRequests),
+                'X-RateLimit-Remaining': String(remaining),
+                'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)),
+              },
+            }
+          );
+        }
       }
     }
     // Direct ChatGai AI routing (Native AES-128-CBC + Residential IP Quota Rotation)
