@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { adminStats } from '@/api/admin-stats';
+import { adminStats } from '@/services/admin-stats';
 
 // Public endpoint for profile metrics
 export async function GET(req: Request) {

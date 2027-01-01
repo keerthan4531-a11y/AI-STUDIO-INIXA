@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import TokenGraph from '@/components/TokenGraph';
+import TokenGraph from '@/features/console/TokenGraph';
 
 interface AdminStats {
   totalRequests: number;

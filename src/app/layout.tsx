@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
-import "./globals.css";
+import "./styles/globals.css";
 
-import AdminOverlay from "@/components/AdminOverlay";
+import AdminOverlay from "@/features/console/AdminOverlay";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -37,13 +37,13 @@ export default function RootLayout({
     >
       <head>
         <link rel="icon" href="/icon-512x512.png" />
-        <meta name="theme-color" content="#0A0A0B" />
+        <meta name="theme-color" content="#09090C" />
         <meta
           name="viewport"
           content="width=device-width, initial-scale=1, viewport-fit=cover"
         />
       </head>
-      <body className="bg-[#0A0A0B] text-zinc-100 font-sans antialiased">
+      <body className="bg-[#09090C] text-[#F4F4F6] font-sans antialiased">
         {children}
         <AdminOverlay />
       </body>

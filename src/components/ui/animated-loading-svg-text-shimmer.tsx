@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { cn } from '../GlassCard'; // We use GlassCard for cn since lib/utils might not exist in this project
+import { cn } from '../common/GlassCard'; // We use GlassCard for cn since lib/utils might not exist in this project
 
 // ---------------------------------------------------------------------------
 // Loader Component - Animated SVG Path Loader

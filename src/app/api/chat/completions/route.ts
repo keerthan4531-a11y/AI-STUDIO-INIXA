@@ -8,6 +8,10 @@ import { runArenaBattle } from '@/lib/arenaService';
 import { StreamCleaner } from '@/lib/gpt6Service';
 import { executeGaiChat } from '@/lib/gaiService';
 import { executeOneSearchChat } from '@/lib/onesearchService';
+import { getAllScrapedKeys } from '@/lib/chat/keyScraper';
+import { checkRateLimit } from '@/lib/chat/rateLimit';
+import { isRequestAuthorized } from '@/lib/chat/origin';
+import { CHART_SYSTEM_PROMPT } from '@/lib/chat/prompts';
 
 // ═══════════════════════════════════════════════════════════════════
 // Chat API Route — Forwards to 9router (decolua)
@@ -17,130 +21,6 @@ import { executeOneSearchChat } from '@/lib/onesearchService';
 // No API key needed for local. For deployed: set NINE_ROUTER_API_KEY.
 // IP-based rate limiting: 50 req / 15 min per user IP.
 // ═══════════════════════════════════════════════════════════════════
-
-// --- Free LLM API Scraper (Model-Aware) ---
-// Parses keys from GitHub README grouped by model
-interface ScrapedKeyEntry { key: string; model: string; }
-let cachedScrapedKeys: ScrapedKeyEntry[] = [];
-let lastScrapeTime = 0;
-const SCRAPE_URL = 'https://raw.githubusercontent.com/alistaitsacle/free-llm-api-keys/main/README.md';
-const SCRAPE_INTERVAL = 5 * 60 * 1000; // 5 minutes
-
-async function scrapeKeys(): Promise<ScrapedKeyEntry[]> {
-  try {
-    const res = await fetch(SCRAPE_URL, { cache: 'no-store' });
-    const text = await res.text();
-    const entries: ScrapedKeyEntry[] = [];
-
-    // Parse table rows: | `sk-XXX` | model-name | ... |
-    const tableRowRegex = /\|\s*`(sk-[a-zA-Z0-9_-]+)`\s*\|\s*([a-zA-Z0-9._\/-]+)\s*\|/g;
-    let match;
-    while ((match = tableRowRegex.exec(text)) !== null) {
-      entries.push({ key: match[1], model: match[2] });
-    }
-    return entries;
-  } catch (e) {
-    console.error('Failed to scrape keys:', e);
-    return [];
-  }
-}
-
-async function getAllScrapedKeys(targetModel?: string): Promise<ScrapedKeyEntry[]> {
-  const now = Date.now();
-  if (now - lastScrapeTime > SCRAPE_INTERVAL || cachedScrapedKeys.length === 0) {
-    const fresh = await scrapeKeys();
-    if (fresh.length > 0) {
-      cachedScrapedKeys = fresh;
-      lastScrapeTime = now;
-      console.log(`[Scraper] Loaded ${fresh.length} keys for models: ${[...new Set(fresh.map(e => e.model))].join(', ')}`);
-    }
-  }
-
-  if (cachedScrapedKeys.length === 0) return [];
-
-  if (targetModel) {
-    const modelKeys = cachedScrapedKeys.filter(e => e.model.endsWith(targetModel));
-    if (modelKeys.length > 0) {
-      return modelKeys;
-    }
-    // Strictly NO fallback: do NOT return other models' keys if specific model not found
-    return [];
-  }
-  
-  return cachedScrapedKeys;
-}
-
-async function getScrapedKey(targetModel?: string): Promise<string> {
-  const now = Date.now();
-  if (now - lastScrapeTime > SCRAPE_INTERVAL || cachedScrapedKeys.length === 0) {
-    const fresh = await scrapeKeys();
-    if (fresh.length > 0) {
-      cachedScrapedKeys = fresh;
-      lastScrapeTime = now;
-      console.log(`[Scraper] Loaded ${fresh.length} keys for models: ${[...new Set(fresh.map(e => e.model))].join(', ')}`);
-    }
-  }
-
-  if (cachedScrapedKeys.length === 0) return '';
-
-  // Try to find a key for the specific model first
-  if (targetModel) {
-    const modelKeys = cachedScrapedKeys.filter(e => e.model.endsWith(targetModel));
-    if (modelKeys.length > 0) {
-      return modelKeys[Math.floor(Math.random() * modelKeys.length)].key;
-    }
-    return ''; // Strictly NO fallback to other keys
-  }
-  return cachedScrapedKeys[Math.floor(Math.random() * cachedScrapedKeys.length)].key;
-}
-
-// ─── IP-Based Rate Limiter (In-Memory) ─────────────────────────────
-const rateLimitMap = new Map<string, { count: number; resetTime: number }>();
-
-// Cleanup stale entries every 5 minutes
-const CLEANUP_INTERVAL = 5 * 60 * 1000;
-let lastCleanup = Date.now();
-function cleanupStaleEntries() {
-  const now = Date.now();
-  if (now - lastCleanup < CLEANUP_INTERVAL) return;
-  lastCleanup = now;
-  for (const [ip, record] of rateLimitMap.entries()) {
-    if (now > record.resetTime) {
-      rateLimitMap.delete(ip);
-    }
-  }
-}
-
-// Extract real client IP — Cloudflare, Nginx, Vercel support
-function getClientIP(req: Request): string {
-  return (
-    req.headers.get('cf-connecting-ip') ||
-    req.headers.get('x-real-ip') ||
-    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    'unknown-ip'
-  );
-}
-const CHART_SYSTEM_PROMPT = `You are a helpful assistant. You have the ability to render beautiful interactive charts (Bar Chart, Line Chart, Pie Chart, Scatter Plot) directly in the chat interface.
-
-To render a chart, you MUST output a raw JSON block wrapped in a markdown code block with the "json" language specifier, having this exact schema (do not add any markdown formatting or comments inside the JSON block):
-\`\`\`json
-{
-  "type": "bar" | "line" | "pie" | "scatter",
-  "title": "A clear, descriptive title in the user's language",
-  "data": [
-    { "name": "Label 1", "metric1": value1, "metric2": value2 },
-    { "name": "Label 2", "metric1": value3, "metric2": value4 }
-  ],
-  "dataKeys": ["metric1", "metric2"],
-  "colors": ["#3b82f6", "#10b981"] // Use custom colors corresponding to metrics
-}
-\`\`\`
-
-Rules for charts:
-1. "type" can be "bar", "line", "pie", or "scatter".
-2. "dataKeys" is an array of strings representing the keys in the data objects that contain numeric values to be plotted.
-3. For "pie" charts, the "data" items should have a "name" key (the category label) and a value key (e.g. "value" or any key in "dataKeys").
-4. For "scatter" plots, the "data" items should have a numeric key (for X-axis, which is the key not listed in dataKeys) and a numeric key in "dataKeys" (for Y-axis). E.g. data: [{ "x": 10, "y": 20 }] with dataKeys: ["y"].`;
 
 export async function POST(req: Request) {
   try {
@@ -155,90 +35,38 @@ export async function POST(req: Request) {
     const deviceId = req.headers.get('X-Device-Id') || 'unknown-device';
 
     // 2. CORS / Origin Check
-    const origin = req.headers.get("origin") || req.headers.get("referer") || "";
-    const requestHost = (req.headers.get("x-forwarded-host") || req.headers.get("host") || "")
-      .split(",")[0]
-      .trim()
-      .split(":")[0]
-      .toLowerCase();
-    const allowedDomains = [
-      "localhost",
-      "127.0.0.1",
-      "ai-studio-inixa.vercel.app",
-      "inixa.vercel.app",
-      "vercel.app",
-      "run.app",
-      "aistudio.google.com",
-    ];
-
-    let isOriginAllowed = !origin;
-    if (origin) {
-      try {
-        const originHostname = new URL(origin).hostname.toLowerCase();
-        isOriginAllowed =
-          (!!requestHost && originHostname === requestHost) ||
-          allowedDomains.some(
-            (domain) => originHostname === domain || originHostname.endsWith(`.${domain}`)
-          );
-      } catch {
-        isOriginAllowed = false;
-      }
-    }
-    let authHeader = req.headers.get("authorization");
-    const SERVER_SECRET = process.env.INIXA_PROXY_SECRET;
-
-    const hasValidServerSecret = SERVER_SECRET && authHeader && authHeader.includes(SERVER_SECRET);
-
-    if (!isOriginAllowed && !hasValidServerSecret) {
+    const { allowed: isAuthorized, origin } = isRequestAuthorized(req);
+    if (!isAuthorized) {
       console.warn(`[Security] Blocked unauthorized request from Origin: ${origin}`);
-      return NextResponse.json({ error: "Forbidden: Invalid Origin" }, { status: 403 });
+      return NextResponse.json({ error: 'Forbidden: Invalid Origin' }, { status: 403 });
     }
-
-    const ip = getClientIP(req);
-    const rateLimitKey = `${ip}-${deviceId}`;
 
     // ── IP Rate Limit: 50 requests per 15 minutes per IP/Device ──
-    const windowMs = 15 * 60 * 1000;
-    const maxRequests = 50;
-    const now = Date.now();
+    const {
+      allowed: isWithinRateLimit,
+      ip,
+      limit: maxRequests,
+      remaining,
+      resetTime,
+      retryAfter,
+    } = checkRateLimit(req, deviceId);
 
-    cleanupStaleEntries();
-
-    let remaining = maxRequests;
-    let resetTime = now + windowMs;
-
-    if (rateLimitMap.has(rateLimitKey)) {
-      const record = rateLimitMap.get(rateLimitKey)!;
-      if (now > record.resetTime) {
-        rateLimitMap.set(rateLimitKey, { count: 1, resetTime: now + windowMs });
-        remaining = maxRequests - 1;
-        resetTime = now + windowMs;
-      } else {
-        if (record.count >= maxRequests) {
-          return NextResponse.json(
-            {
-              error: 'Rate limit exceeded. Try again later.',
-              retryAfter: Math.ceil((record.resetTime - now) / 1000)
-            },
-            {
-              status: 429,
-              headers: {
-                'X-RateLimit-Limit': String(maxRequests),
-                'X-RateLimit-Remaining': '0',
-                'X-RateLimit-Reset': String(Math.ceil(record.resetTime / 1000)),
-                'Retry-After': String(Math.ceil((record.resetTime - now) / 1000)),
-              }
-            }
-          );
+    if (!isWithinRateLimit) {
+      return NextResponse.json(
+        {
+          error: 'Rate limit exceeded. Try again later.',
+          retryAfter,
+        },
+        {
+          status: 429,
+          headers: {
+            'X-RateLimit-Limit': String(maxRequests),
+            'X-RateLimit-Remaining': '0',
+            'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)),
+            'Retry-After': String(retryAfter),
+          },
         }
-        record.count++;
-        remaining = maxRequests - record.count;
-        resetTime = record.resetTime;
-      }
-    } else {
-      rateLimitMap.set(rateLimitKey, { count: 1, resetTime: now + windowMs });
-      remaining = maxRequests - 1;
-      resetTime = now + windowMs;
+      );
     }
 
     const { messages, model, message, stream } = body;

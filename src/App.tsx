@@ -2,21 +2,21 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Menu, X, ChevronDown } from 'lucide-react';
-import { ChatInterface } from './components/ChatInterface';
-import { VideoGenerator, ImageGenerator } from './components/Generators';
-import { ProfileScreen } from './components/ProfileScreen';
-import { AboutScreen } from './components/AboutScreen';
-import { AuthScreen, type UserData } from './components/AuthScreen';
-import { ModelSelector } from './components/ModelSelector';
-import { DesktopSidebar, MobileSidebar, type TabType } from './components/Sidebar';
-import { InixaLogo } from './components/Logos';
+import { ChatInterface } from './features/chat/ChatInterface';
+import { VideoGenerator, ImageGenerator } from './features/media/Generators';
+import { ProfileScreen } from './features/auth/ProfileScreen';
+import { AboutScreen } from './components/layout/AboutScreen';
+import { AuthScreen, type UserData } from './features/auth/AuthScreen';
+import { ModelSelector } from './features/chat/ModelSelector';
+import { DesktopSidebar, MobileSidebar, type TabType } from './components/layout/Sidebar';
+import { InixaLogo } from './components/common/Logos';
 import { vibrate } from './utils/helpers';
-import { getSelectedModel, setSelectedModel } from './api/aiEngine';
-import { DeveloperConsole } from './components/DeveloperConsole';
-import VoiceAssistant from './components/VoiceAssistant';
-import { DeepResearchAgent } from './components/DeepResearchAgent';
-import { NoteIXLayout } from './components/note-ix/NoteIXLayout';
-import { DualLLMChat } from './components/chat/DualLLMChat';
+import { getSelectedModel, setSelectedModel } from './services/aiEngine';
+import { DeveloperConsole } from './features/console/DeveloperConsole';
+import VoiceAssistant from './features/media/VoiceAssistant';
+import { DeepResearchAgent } from './features/agents/DeepResearchAgent';
+import { NoteIXLayout } from './features/note-ix/NoteIXLayout';
+import { DualLLMChat } from './features/chat/DualLLMChat';
 
 export interface ChatSession {
   id: string;

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { adminStats } from '@/api/admin-stats';
+import { adminStats } from '@/services/admin-stats';
 
 // Verify Admin Password
 function isAuthenticated(req: Request) {

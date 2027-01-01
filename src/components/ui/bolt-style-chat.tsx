@@ -17,7 +17,7 @@ import {
   AudioLines,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { cn } from '../GlassCard';
+import { cn } from '../common/GlassCard';
 
 export const VOICE_OPTIONS = [
   { id: 'nova', name: 'Nova', desc: 'Soft female voice (Tamil & English)', gender: 'Female' },
