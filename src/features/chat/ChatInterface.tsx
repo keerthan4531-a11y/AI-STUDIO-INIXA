@@ -94,6 +94,7 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
   });
 
   const [isAgentMode, setIsAgentMode] = useState(false);
+  const [autoAgentActive, setAutoAgentActive] = useState(false);
   const [liveAgentSteps, setLiveAgentSteps] = useState<AgentStep[]>([]);
   const [liveArtifacts, setLiveArtifacts] = useState<AgentArtifact[]>([]);
 
@@ -691,7 +692,18 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
       }
 
       // ── AUTONOMOUS AGENT MODE (MCP Tools Execution Loop) ──
-      if (isAgentMode) {
+      // Also auto-route explicit tool/code execution prompts so users never hit "I don't have a code execution environment"
+      const shouldAutoAgent =
+        /\b(code_interpreter|github_explore|web_search|fetch_web_page|data_visualizer|file_generator)\b/i.test(text) ||
+        /\b(run|execute)\s+(?:this\s+|the\s+|some\s+)?(?:javascript|js|node|code|script)\b/i.test(text) ||
+        (/\bhttps?:\/\/github\.com\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+/i.test(text) &&
+          /\b(explore|inspect|read|list|analyze|check|summary|summarize|folder|file|repo)\b/i.test(text));
+      const useAgentForRun = isAgentMode || shouldAutoAgent;
+
+      if (useAgentForRun) {
+        if (shouldAutoAgent && !isAgentMode) {
+          setAutoAgentActive(true);
+        }
         setLiveAgentSteps([]);
         setLiveArtifacts([]);
         setIsStreaming(true);
@@ -707,6 +719,7 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
         });
 
         if (!agentRes.ok) {
+          setAutoAgentActive(false);
           throw new Error(`Agent request failed with status ${agentRes.status}`);
         }
 
@@ -717,50 +730,66 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
         let currentArtifacts: AgentArtifact[] = [];
         let finalAgentAnswer = '';
 
+        const upsertStep = (incoming: AgentStep) => {
+          const exists = currentSteps.some(s => s.id === incoming.id);
+          currentSteps = exists
+            ? currentSteps.map(s => (s.id === incoming.id ? incoming : s))
+            : [...currentSteps, incoming];
+          setLiveAgentSteps(currentSteps);
+        };
+
         if (reader) {
           while (true) {
             const { done, value } = await reader.read();
             if (done) break;
             buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split('\n');
-            buffer = lines.pop() || '';
+            const blocks = buffer.split('\n\n');
+            buffer = blocks.pop() || '';
 
-            let currentEventType = '';
-            for (const line of lines) {
-              if (line.startsWith('event:')) {
-                currentEventType = line.slice(6).trim();
-              } else if (line.startsWith('data:') && currentEventType) {
-                try {
-                  const data = JSON.parse(line.slice(5).trim());
-                  if (currentEventType === 'agent_thought') {
-                    currentSteps = [...currentSteps, data];
-                    setLiveAgentSteps(currentSteps);
-                  } else if (currentEventType === 'tool_call_start') {
-                    currentSteps = [...currentSteps, data];
-                    setLiveAgentSteps(currentSteps);
-                  } else if (currentEventType === 'tool_call_result') {
-                    currentSteps = currentSteps.map(s => s.id === data.id ? data : s);
-                    setLiveAgentSteps(currentSteps);
-                  } else if (currentEventType === 'artifact_created') {
-                    currentArtifacts = [...currentArtifacts, data];
-                    setLiveArtifacts(currentArtifacts);
-                  } else if (currentEventType === 'step_completed') {
-                    if (data.type === 'answer') {
-                      finalAgentAnswer = data.content || '';
-                      setStreamingText(finalAgentAnswer);
-                    }
-                  } else if (currentEventType === 'agent_done') {
-                    if (data.finalAnswer) finalAgentAnswer = data.finalAnswer;
-                    if (data.steps) currentSteps = data.steps;
-                    if (data.artifacts) currentArtifacts = data.artifacts;
-                  }
-                } catch {}
+            for (const block of blocks) {
+              const lines = block.split('\n');
+              let currentEventType = '';
+              let dataLine = '';
+              for (const line of lines) {
+                if (line.startsWith('event:')) {
+                  currentEventType = line.slice(6).trim();
+                } else if (line.startsWith('data:')) {
+                  dataLine += line.slice(5).trim();
+                }
               }
+              if (!currentEventType || !dataLine) continue;
+              try {
+                const data = JSON.parse(dataLine);
+                if (
+                  currentEventType === 'agent_plan' ||
+                  currentEventType === 'agent_thought' ||
+                  currentEventType === 'agent_retry' ||
+                  currentEventType === 'tool_call_start' ||
+                  currentEventType === 'tool_call_result' ||
+                  currentEventType === 'step_error'
+                ) {
+                  upsertStep(data);
+                } else if (currentEventType === 'artifact_created') {
+                  currentArtifacts = [...currentArtifacts, data];
+                  setLiveArtifacts(currentArtifacts);
+                } else if (currentEventType === 'step_completed') {
+                  upsertStep(data);
+                  if (data.type === 'answer') {
+                    finalAgentAnswer = data.content || '';
+                    setStreamingText(finalAgentAnswer);
+                  }
+                } else if (currentEventType === 'agent_done') {
+                  if (data.finalAnswer) finalAgentAnswer = data.finalAnswer;
+                  if (Array.isArray(data.steps)) currentSteps = data.steps;
+                  if (Array.isArray(data.artifacts)) currentArtifacts = data.artifacts;
+                }
+              } catch {}
             }
           }
         }
 
         setIsStreaming(false);
+        setAutoAgentActive(false);
         setMessages([...newMessages, {
           role: 'assistant',
           content: finalAgentAnswer || 'Task completed.',
@@ -887,6 +916,7 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
       const errMsg = err?.message ? String(err.message) : 'Request failed. Please try again.';
       setMessages(prev => [...prev, { role: 'assistant', content: `Unable to complete request: ${errMsg}`, modelLabel: currentModel.label }]);
     }
+    setAutoAgentActive(false);
     setLoading(false);
   };
 
@@ -1242,7 +1272,7 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
           {loading && isThinking && <DeepThinkPanel thinkingContent={thinkingContent} isThinking={true} modelName={currentModel.label} />}
 
           {/* Live Agent Timeline while running */}
-          {loading && isAgentMode && (
+          {loading && (isAgentMode || autoAgentActive) && (
             <div className="pl-8 mb-3">
               <AgentTimeline steps={liveAgentSteps} artifacts={liveArtifacts} isStreaming={true} />
             </div>
@@ -1270,7 +1300,7 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
           )}
 
           {/* Loading state */}
-          {loading && !isStreaming && !isThinking && !isAgentMode && (
+          {loading && !isStreaming && !isThinking && !isAgentMode && !autoAgentActive && (
             <div className="flex flex-col gap-3 w-full">
               <div className="flex items-center gap-2.5 w-full">
                 <div className="w-6 h-6 rounded-md bg-[#6D7CFF]/12 border border-[#6D7CFF]/25 flex items-center justify-center">

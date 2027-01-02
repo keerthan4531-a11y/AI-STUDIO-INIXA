@@ -197,6 +197,11 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
   let formatRetryCount = 0;
   let planEmitted = false;
   let mutatedFilesCount = 0;
+  let executedToolCallsCount = 0;
+  const promptRequiresCodeRun =
+    mode === 'general' &&
+    (/\bcode_interpreter\b/i.test(prompt) ||
+      /\b(run|execute)\s+(?:this\s+|the\s+|some\s+)?(?:javascript|js|node|code|script)\b/i.test(prompt));
 
   const extractFileCandidate = (raw: unknown): { path: string; content: string } | { path: string; search: string; replace: string } | null => {
     if (!raw || typeof raw !== 'object') return null;
@@ -648,6 +653,35 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
         continue;
       }
 
+      // Guard against claiming JS/code was executed when zero tools ran
+      if (
+        promptRequiresCodeRun &&
+        executedToolCallsCount === 0 &&
+        formatRetryCount < maxFormatRetries
+      ) {
+        formatRetryCount++;
+        retriesUsed++;
+        const guardStep: AgentStep = {
+          id: `${stepId}-code-guard-retry`,
+          type: 'retry',
+          title: `Self-healing: enforcing code_interpreter (${formatRetryCount}/${maxFormatRetries})`,
+          content: 'User asked to run code, but no code_interpreter tool call was emitted. Requesting execution.',
+          retryAttempt: formatRetryCount,
+          status: 'completed',
+          timestamp: Date.now(),
+          durationMs: Date.now() - stepStartTime,
+        };
+        steps.push(guardStep);
+        emit('agent_retry', guardStep);
+        conversation.push({ role: 'assistant', content: llmResponseText.slice(0, 1200) });
+        conversation.push({
+          role: 'user',
+          content:
+            '[ACTION REQUIRED] You have NOT executed code_interpreter yet. Do NOT claim the code ran — respond right now with ONE valid JSON object: { "thought": "...", "action": "code_interpreter", "action_input": { "code": "..." } }.',
+        });
+        continue;
+      }
+
       finalAnswer = candidateFinal;
       const answerStep: AgentStep = {
         id: `${stepId}-answer`,
@@ -770,6 +804,8 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
 
       if (!toolResult.success) {
         retriesUsed++;
+      } else {
+        executedToolCallsCount++;
       }
 
       callStep.status = toolResult.success ? 'completed' : 'failed';
@@ -828,6 +864,34 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
       (typeof actionPayload.summary === 'string' && actionPayload.summary.trim()) ||
       (typeof actionPayload.thought === 'string' && actionPayload.thought.trim()) ||
       '';
+
+    if (
+      promptRequiresCodeRun &&
+      executedToolCallsCount === 0 &&
+      formatRetryCount < maxFormatRetries
+    ) {
+      formatRetryCount++;
+      retriesUsed++;
+      const guardStep: AgentStep = {
+        id: `${stepId}-code-fallback-guard`,
+        type: 'retry',
+        title: `Self-healing: enforcing code_interpreter (${formatRetryCount}/${maxFormatRetries})`,
+        content: 'Received summary without executing code_interpreter. Requesting tool call.',
+        retryAttempt: formatRetryCount,
+        status: 'completed',
+        timestamp: Date.now(),
+        durationMs: Date.now() - stepStartTime,
+      };
+      steps.push(guardStep);
+      emit('agent_retry', guardStep);
+      conversation.push({ role: 'assistant', content: llmResponseText.slice(0, 1200) });
+      conversation.push({
+        role: 'user',
+        content:
+          '[ACTION REQUIRED] No code was executed yet. Respond strictly with ONE JSON object: { "thought": "...", "action": "code_interpreter", "action_input": { "code": "..." } }.',
+      });
+      continue;
+    }
 
     if (
       mode === 'workspace' &&

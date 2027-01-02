@@ -504,11 +504,29 @@ export const MCP_TOOLS_REGISTRY: Record<string, MCPToolDefinition> = {
 
         // Sandbox setup
         const logs: string[] = [];
+        const formatLogArg = (a: unknown) => {
+          if (typeof a === 'object' && a !== null) {
+            try {
+              return JSON.stringify(a);
+            } catch {
+              return String(a);
+            }
+          }
+          return String(a);
+        };
         const sandbox = {
           console: {
-            log: (...args: any[]) => logs.push(args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')),
-            error: (...args: any[]) => logs.push('[ERROR] ' + args.join(' ')),
-            warn: (...args: any[]) => logs.push('[WARN] ' + args.join(' ')),
+            log: (...a: unknown[]) => logs.push(a.map(formatLogArg).join(' ')),
+            info: (...a: unknown[]) => logs.push(a.map(formatLogArg).join(' ')),
+            table: (data: unknown) => {
+              if (Array.isArray(data)) {
+                logs.push(data.map((row, idx) => `${idx + 1}. ${formatLogArg(row)}`).join('\n'));
+              } else {
+                logs.push(formatLogArg(data));
+              }
+            },
+            error: (...a: unknown[]) => logs.push('[ERROR] ' + a.map(formatLogArg).join(' ')),
+            warn: (...a: unknown[]) => logs.push('[WARN] ' + a.map(formatLogArg).join(' ')),
           },
           Math,
           Date,
@@ -519,10 +537,16 @@ export const MCP_TOOLS_REGISTRY: Record<string, MCPToolDefinition> = {
           Number,
           Boolean,
           RegExp,
+          Map,
+          Set,
+          parseInt,
+          parseFloat,
+          isNaN,
+          isFinite,
         };
 
         const context = vm.createContext(sandbox);
-        // Wrap executableCode in a function if it has a return statement
+        // Always allow top-level return safely
         const runString = executableCode.includes('return') ? `(() => { ${executableCode} })()` : executableCode;
         const script = new vm.Script(runString);
 
