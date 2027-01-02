@@ -115,6 +115,11 @@ export const AgentTimeline: React.FC<AgentTimelineProps> = ({
     return null;
   }
 
+  const visibleSteps = steps.filter((s) => s.type !== 'answer');
+  if (visibleSteps.length === 0 && !isStreaming && artifacts.length === 0) {
+    return null;
+  }
+
   return (
     <div className="space-y-2 mb-3 w-full">
       <div className="flex items-center justify-between px-1 text-[11px] font-medium text-[#8E95A5]">
@@ -124,11 +129,11 @@ export const AgentTimeline: React.FC<AgentTimelineProps> = ({
             {isStreaming ? 'Executing trace' : 'Agent Execution Trace'}
           </span>
         </div>
-        <span className="font-mono text-[10.5px] tabular-nums">{steps.length} steps</span>
+        <span className="font-mono text-[10.5px] tabular-nums">{visibleSteps.length} steps</span>
       </div>
 
       <div className="space-y-1.5">
-        {steps.map((step, idx) => {
+        {visibleSteps.map((step, idx) => {
           const isPlan = step.type === 'plan' && step.planItems && step.planItems.length > 0;
           const isToolCall = step.type === 'tool_call';
           const isExpanded = isPlan ? true : (expandedStepIds[step.id] ?? false);

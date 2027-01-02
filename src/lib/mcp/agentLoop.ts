@@ -69,7 +69,8 @@ RULES:
 \`\`\`
 6. Keep React files compatible with our in-browser React 18 + TypeScript sandbox (use \`react\`, inline styles or local CSS — avoid importing external npm packages like framer-motion or charting libraries unless already in workspace).
 7. If a tool returns an error, self-heal by analyzing the error and retrying cleanly with corrected input.
-8. Always reply in the user's language (English, Tamil, or Tanglish).`;
+8. CRITICAL: Tools are executed by Inixa's backend whenever you output the JSON schema above (they are NOT native OpenAI/Anthropic function-calling attachments). NEVER say "no code_interpreter tool is attached" or "I don't have a code execution environment" — just emit \`{ "thought": "...", "action": "code_interpreter", "action_input": { "code": "..." } }\` and Inixa will immediately run it and return real stdout.
+9. Always reply in the user's language (English, Tamil, or Tanglish).`;
 
 function extractAllJsonObjects(raw: string): Record<string, unknown>[] {
   const objects: Record<string, unknown>[] = [];
@@ -302,12 +303,25 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
     }
   }
 
+  // Strip stale refusal messages from prior non-agent turns so they don't poison the model
+  const cleanHistory = chatHistory.slice(-6).filter((m) => {
+    if (m.role !== 'assistant') return true;
+    const lower = (m.content || '').toLowerCase();
+    return !(
+      lower.includes("don't have a code execution environment") ||
+      lower.includes('no code_interpreter') ||
+      lower.includes('no `code_interpreter`') ||
+      lower.includes('not attached in this conversation') ||
+      lower.includes('not attached to this conversation')
+    );
+  });
+
   const conversation: Array<{ role: string; content: string }> = [
     { role: 'system', content: systemMessage },
-    ...chatHistory.slice(-6),
+    ...cleanHistory,
     {
       role: 'user',
-      content: `${prompt}${workspaceSummary}${githubContext}\n\n[INIXA AGENT MODE: ${mode.toUpperCase()}]\nRespond using the single JSON object protocol.`,
+      content: `${prompt}${workspaceSummary}${githubContext}\n\n[INIXA AGENT MODE: ${mode.toUpperCase()}]\nNote: Inixa's backend DOES have code_interpreter, web_search, fetch_web_page, and github_explore live right now — trigger them by emitting the single JSON object with "action" and "action_input".`,
     },
   ];
 
@@ -656,30 +670,82 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
       // Guard against claiming JS/code was executed when zero tools ran
       if (
         promptRequiresCodeRun &&
-        executedToolCallsCount === 0 &&
-        formatRetryCount < maxFormatRetries
+        executedToolCallsCount === 0
       ) {
-        formatRetryCount++;
-        retriesUsed++;
-        const guardStep: AgentStep = {
-          id: `${stepId}-code-guard-retry`,
-          type: 'retry',
-          title: `Self-healing: enforcing code_interpreter (${formatRetryCount}/${maxFormatRetries})`,
-          content: 'User asked to run code, but no code_interpreter tool call was emitted. Requesting execution.',
-          retryAttempt: formatRetryCount,
-          status: 'completed',
-          timestamp: Date.now(),
-          durationMs: Date.now() - stepStartTime,
-        };
-        steps.push(guardStep);
-        emit('agent_retry', guardStep);
-        conversation.push({ role: 'assistant', content: llmResponseText.slice(0, 1200) });
-        conversation.push({
-          role: 'user',
-          content:
-            '[ACTION REQUIRED] You have NOT executed code_interpreter yet. Do NOT claim the code ran — respond right now with ONE valid JSON object: { "thought": "...", "action": "code_interpreter", "action_input": { "code": "..." } }.',
-        });
-        continue;
+        // If the model included a runnable fenced JS block right inside its prose/answer, execute it for real right now!
+        const fencedJs = candidateFinal.match(/```(?:js|javascript|mjs|node)\s*\n([\s\S]*?)```/i);
+        if (fencedJs?.[1]?.trim() && MCP_TOOLS_REGISTRY.code_interpreter) {
+          const jsCode = fencedJs[1].trim();
+          const execStart = Date.now();
+          const execStep: AgentStep = {
+            id: `${stepId}-auto-exec`,
+            type: 'tool_call',
+            title: 'Code Interpreter Sandbox',
+            toolName: 'code_interpreter',
+            toolArgs: { code: jsCode },
+            status: 'running',
+            timestamp: execStart,
+          };
+          steps.push(execStep);
+          emit('tool_call_start', execStep);
+          const execRes = await MCP_TOOLS_REGISTRY.code_interpreter.execute({ code: jsCode });
+          execStep.status = execRes.success ? 'completed' : 'failed';
+          execStep.toolResult = execRes;
+          execStep.durationMs = Date.now() - execStart;
+          emit('tool_call_result', execStep);
+
+          if (execRes.success) {
+            executedToolCallsCount++;
+            const resData = (execRes.data || {}) as { logs?: string[]; returnedValue?: unknown };
+            const outputLines = Array.isArray(resData.logs) ? resData.logs : [];
+            const retStr =
+              resData.returnedValue !== undefined && resData.returnedValue !== null
+                ? JSON.stringify(resData.returnedValue, null, 2)
+                : '';
+            const printedOutput = [outputLines.join('\n'), retStr ? `Return value:\n${retStr}` : '']
+              .filter(Boolean)
+              .join('\n\n')
+              .trim();
+
+            finalAnswer = `### Verified Execution Output (\`code_interpreter\` · ${execStep.durationMs}ms)\n\n\`\`\`text\n${printedOutput || '(executed cleanly with no console output)'}\n\`\`\``;
+            const answerStep: AgentStep = {
+              id: `${stepId}-answer`,
+              type: 'answer',
+              title: 'Completed',
+              content: finalAnswer,
+              status: 'completed',
+              timestamp: Date.now(),
+              durationMs: Date.now() - stepStartTime,
+            };
+            steps.push(answerStep);
+            emit('step_completed', answerStep);
+            break;
+          }
+        }
+
+        if (formatRetryCount < maxFormatRetries) {
+          formatRetryCount++;
+          retriesUsed++;
+          const guardStep: AgentStep = {
+            id: `${stepId}-code-guard-retry`,
+            type: 'retry',
+            title: `Self-healing: enforcing code_interpreter (${formatRetryCount}/${maxFormatRetries})`,
+            content: 'User asked to run code, but no code_interpreter tool call was emitted. Requesting execution.',
+            retryAttempt: formatRetryCount,
+            status: 'completed',
+            timestamp: Date.now(),
+            durationMs: Date.now() - stepStartTime,
+          };
+          steps.push(guardStep);
+          emit('agent_retry', guardStep);
+          conversation.push({ role: 'assistant', content: llmResponseText.slice(0, 1200) });
+          conversation.push({
+            role: 'user',
+            content:
+              '[ACTION REQUIRED] Inixa backend DOES execute code_interpreter via JSON. Do NOT say it is not attached — respond right now with ONE valid JSON object: { "thought": "...", "action": "code_interpreter", "action_input": { "code": "..." } }.',
+          });
+          continue;
+        }
       }
 
       finalAnswer = candidateFinal;

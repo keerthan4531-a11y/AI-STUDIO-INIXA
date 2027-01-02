@@ -505,9 +505,10 @@ export const MCP_TOOLS_REGISTRY: Record<string, MCPToolDefinition> = {
         // Sandbox setup
         const logs: string[] = [];
         const formatLogArg = (a: unknown) => {
+          if (typeof a === 'bigint') return a.toString();
           if (typeof a === 'object' && a !== null) {
             try {
-              return JSON.stringify(a);
+              return JSON.stringify(a, (_, v) => (typeof v === 'bigint' ? v.toString() : v));
             } catch {
               return String(a);
             }
@@ -539,6 +540,7 @@ export const MCP_TOOLS_REGISTRY: Record<string, MCPToolDefinition> = {
           RegExp,
           Map,
           Set,
+          BigInt,
           parseInt,
           parseFloat,
           isNaN,

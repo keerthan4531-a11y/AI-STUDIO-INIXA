@@ -714,7 +714,19 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
           body: JSON.stringify({
             prompt: text,
             model: currentModel.modelStr || currentModel.id,
-            chatHistory: newMessages.map(m => ({ role: m.role, content: getTextContent(m.content) })),
+            chatHistory: newMessages
+              .map(m => ({ role: m.role, content: getTextContent(m.content) }))
+              .filter(m => {
+                if (m.role !== 'assistant') return true;
+                const l = m.content.toLowerCase();
+                return !(
+                  l.includes("don't have a code execution environment") ||
+                  l.includes('no code_interpreter') ||
+                  l.includes('no `code_interpreter`') ||
+                  l.includes('not attached in this conversation') ||
+                  l.includes('not attached to this conversation')
+                );
+              }),
           }),
         });
 
