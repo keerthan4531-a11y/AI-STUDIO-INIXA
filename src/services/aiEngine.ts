@@ -286,6 +286,32 @@ export const AI_MODELS: AIModel[] = [
   },
 
   // ════════════════════════════════════════════════════════════════
+  // 🔴 BAIDU ERNIE (Restored — Zero-Auth via CF Worker)
+  // ════════════════════════════════════════════════════════════════
+  {
+    id: 'baidu-ernie-smart',
+    label: 'Baidu ERNIE Smart',
+    engine: 'custom',
+    modelStr: 'ernie/smartMode',
+    badge: 'BAIDU',
+    badgeColor: 'red',
+    icon: 'Brain',
+    iconColor: '#ef4444',
+    description: 'Baidu ERNIE Smart Mode — Zero-auth, live verified working via chat.baidu.com'
+  },
+  {
+    id: 'baidu-ernie-5.1',
+    label: 'Baidu ERNIE 5.1',
+    engine: 'custom',
+    modelStr: 'ernie/ERINE-5.1',
+    badge: 'BAIDU 5.1',
+    badgeColor: 'red',
+    icon: 'Brain',
+    iconColor: '#ef4444',
+    description: 'Baidu ERNIE 5.1 — Direct unauthenticated SSE proxy (strict, no fallback)'
+  },
+
+  // ════════════════════════════════════════════════════════════════
   // 🟣 OX ALPHA (Stealth Reasoning Model — Strict Direct Route)
   // ════════════════════════════════════════════════════════════════
   {

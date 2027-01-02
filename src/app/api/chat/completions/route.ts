@@ -2082,7 +2082,7 @@ export async function POST(req: Request) {
     }
     // Direct Baidu Ernie AI routing (via Cloudflare Worker)
     else if (selectedModel.startsWith('ernie/')) {
-      const ernieModel = selectedModel.replace('ernie/', '');
+      const ernieModel = selectedModel; // Keep 'ernie/' prefix so CF Worker routes to baidu-ernie.js
       console.log(`[Ernie Route] Routing via Cloudflare Worker for model: ${ernieModel}`);
       proxyResponse = await fetch(`${CF_WORKER_URL}/v1/chat/completions`, {
         method: 'POST',
@@ -2152,12 +2152,14 @@ export async function POST(req: Request) {
         Array.from(oxSession.cookieMap.entries()).map(([k, v]) => `${k}=${v}`).join('; ');
 
       try {
+        // Optional user-verified session from .env (OXALPHA_COOKIE / OXALPHA_CSRF) takes precedence
         const envCsrf = process.env.OXALPHA_CSRF?.trim();
         const envCookie = process.env.OXALPHA_COOKIE?.trim();
 
         let activeCsrf = envCsrf || oxSession.csrf;
         let activeCookie = envCookie || getOxCookieHeader();
 
+        // Initialize or refresh guest session only when missing or older than 30 minutes
         if (!activeCsrf || !activeCookie || (!envCookie && Date.now() - oxSession.updatedAt > 30 * 60 * 1000)) {
           const initRes = await fetch('https://oxalpha.com/chat', {
             headers: oxHeaders,
@@ -2187,6 +2189,7 @@ export async function POST(req: Request) {
           })
         });
 
+        // Persist refreshed session cookies from response (mirrors browser credentials: "include")
         if (!envCookie && proxyResponse.ok) {
           absorbOxCookies(proxyResponse);
           oxSession.updatedAt = Date.now();
@@ -2202,6 +2205,7 @@ export async function POST(req: Request) {
       if (!proxyResponse.ok) {
         const oxErr = await proxyResponse.text();
         console.error(`[OxAlpha Route] HTTP ${proxyResponse.status}: ${oxErr}`);
+        // If CSRF expired (419), clear cached session so next request re-initializes cleanly
         if (proxyResponse.status === 419) {
           oxSession.csrf = '';
           oxSession.cookieMap.clear();
