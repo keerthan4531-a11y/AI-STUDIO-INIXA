@@ -301,7 +301,7 @@ export function CodingWorkspace({
         signal: controller.signal,
         body: JSON.stringify({
           prompt: trimmed,
-          model: currentModel.id,
+          model: currentModel.modelStr || currentModel.id,
           mode: 'workspace',
           workspaceFiles: files,
           chatHistory: historyForApi,

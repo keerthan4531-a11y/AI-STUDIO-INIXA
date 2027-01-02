@@ -169,7 +169,7 @@ export function AgentArenaMode({
         signal: controller.signal,
         body: JSON.stringify({
           prompt: taskPrompt,
-          model: model.id,
+          model: model.modelStr || model.id,
           mode: 'workspace',
           workspaceFiles: initialFiles,
         }),

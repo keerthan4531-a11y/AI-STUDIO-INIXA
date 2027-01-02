@@ -2028,7 +2028,7 @@ export async function POST(req: Request) {
             proxyResponse = await executeOneSearchChat('onesearch/claude-sonnet-4-5', chatMessages, stream === true);
           } catch {
             try {
-              proxyResponse = await executeGaiChat('gai/deepseek-v4-flash', chatMessages, stream === true);
+              proxyResponse = await executeOneSearchChat('onesearch/gemini-3-flash', chatMessages, stream === true);
             } catch {
               return NextResponse.json(
                 {

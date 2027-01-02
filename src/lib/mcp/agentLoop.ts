@@ -55,8 +55,10 @@ Include a "plan": ["step 1", "step 2", "step 3"] array alongside your first acti
 
 RULES:
 1. Never pretend to know live current events without using \`web_search\`.
-2. In workspace mode, ALWAYS apply edits using \`write_file\` / \`patch_file\` — do NOT dump unapplied code or raw JSON in chat.
-3. Example workspace write_file call:
+2. When the user provides a GitHub repository URL or asks to inspect a GitHub repo/folder/file, ALWAYS use \`github_explore\` first (e.g. \`{ "repo": "lm-sys/FastChat" }\`, then \`{ "repo": "lm-sys/FastChat", "path": "fastchat/serve/monitor/rating_systems.py" }\`).
+3. Output strictly ONE JSON object per turn — NEVER concatenate two JSON objects back-to-back.
+4. In workspace mode, ALWAYS apply edits using \`write_file\` / \`patch_file\` — do NOT dump unapplied code or raw JSON in chat.
+5. Example workspace write_file call:
 \`\`\`json
 {
   "plan": ["Create /components/TimerCard.tsx", "Render TimerCard in /App.tsx"],
@@ -65,9 +67,76 @@ RULES:
   "action_input": { "path": "/components/TimerCard.tsx", "content": "import React from 'react';\\nexport function TimerCard() { return <div>Timer</div>; }" }
 }
 \`\`\`
-4. Keep React files compatible with our in-browser React 18 + TypeScript sandbox (use \`react\`, inline styles or local CSS — avoid importing external npm packages like framer-motion or charting libraries unless already in workspace).
-5. If a tool returns an error, self-heal by analyzing the error and retrying cleanly with corrected input.
-6. Always reply in the user's language (English, Tamil, or Tanglish).`;
+6. Keep React files compatible with our in-browser React 18 + TypeScript sandbox (use \`react\`, inline styles or local CSS — avoid importing external npm packages like framer-motion or charting libraries unless already in workspace).
+7. If a tool returns an error, self-heal by analyzing the error and retrying cleanly with corrected input.
+8. Always reply in the user's language (English, Tamil, or Tanglish).`;
+
+function extractAllJsonObjects(raw: string): Record<string, unknown>[] {
+  const objects: Record<string, unknown>[] = [];
+  let i = 0;
+  while (i < raw.length) {
+    const start = raw.indexOf('{', i);
+    if (start === -1) break;
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    let end = -1;
+    for (let j = start; j < raw.length; j++) {
+      const ch = raw[j];
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (ch === '\\' && inString) {
+        escaped = true;
+        continue;
+      }
+      if (ch === '"') {
+        inString = !inString;
+        continue;
+      }
+      if (!inString) {
+        if (ch === '{') depth++;
+        else if (ch === '}') {
+          depth--;
+          if (depth === 0) {
+            end = j;
+            break;
+          }
+        }
+      }
+    }
+    if (end === -1) break;
+    const slice = raw.slice(start, end + 1);
+    try {
+      const parsed = JSON.parse(slice);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        objects.push(parsed as Record<string, unknown>);
+      }
+    } catch {
+      // Skip malformed chunk
+    }
+    i = end + 1;
+  }
+  return objects;
+}
+
+function extractReadableFallback(raw: string): string {
+  const trimmed = raw.trim();
+  const fieldMatch = trimmed.match(/"(?:final_answer|message|summary)"\s*:\s*"((?:\\.|[^"\\])*)"/);
+  if (fieldMatch?.[1]) {
+    try {
+      return JSON.parse(`"${fieldMatch[1]}"`) as string;
+    } catch {
+      return fieldMatch[1].replace(/\\n/g, '\n').replace(/\\"/g, '"');
+    }
+  }
+  // Never leak raw protocol JSON blobs into the chat bubble
+  if (trimmed.startsWith('{') && (trimmed.includes('"action"') || trimmed.includes('"thought"') || trimmed.includes('"plan"'))) {
+    return 'I tried structuring a tool step but hit a malformed response format. Please retry once or rephrase slightly.';
+  }
+  return trimmed;
+}
 
 function extractJsonAction(raw: string): { ok: true; payload: Record<string, unknown> } | { ok: false; error: string } {
   const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
@@ -78,23 +147,22 @@ function extractJsonAction(raw: string): { ok: true; payload: Record<string, unk
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       return { ok: true, payload: parsed as Record<string, unknown> };
     }
-    return { ok: false, error: 'JSON response must be an object.' };
-  } catch (err) {
-    // Attempt extracting outermost brace block
-    const start = raw.indexOf('{');
-    const end = raw.lastIndexOf('}');
-    if (start !== -1 && end > start) {
-      try {
-        const sliced = JSON.parse(raw.slice(start, end + 1));
-        if (sliced && typeof sliced === 'object' && !Array.isArray(sliced)) {
-          return { ok: true, payload: sliced as Record<string, unknown> };
-        }
-      } catch {
-        // Fall through
-      }
-    }
-    return { ok: false, error: err instanceof Error ? err.message : 'Invalid JSON output.' };
+  } catch {
+    // Fall through to balanced multi-object extractor
   }
+
+  const objects = extractAllJsonObjects(raw);
+  if (objects.length > 0) {
+    // If model concatenated multiple JSON turns, execute the real action first
+    const actionObj = objects.find((o) => typeof o.action === 'string' && o.action !== 'final_answer');
+    if (actionObj) {
+      return { ok: true, payload: actionObj };
+    }
+    const finalObj = objects[objects.length - 1];
+    return { ok: true, payload: finalObj };
+  }
+
+  return { ok: false, error: 'Invalid or concatenated JSON output.' };
 }
 
 export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentExecutionState> {
@@ -148,12 +216,41 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
           .join('\n\n')}`
       : '';
 
+  // Auto-prefetch real GitHub repo info when user pastes a github.com URL in general mode
+  let githubContext = '';
+  if (mode === 'general' && MCP_TOOLS_REGISTRY.github_explore) {
+    const ghMatch = prompt.match(/https?:\/\/github\.com\/([a-zA-Z0-9._-]+)\/([a-zA-Z0-9._-]+)/i);
+    if (ghMatch) {
+      const repoSlug = `${ghMatch[1]}/${ghMatch[2].replace(/\.git$/i, '')}`;
+      const preStart = Date.now();
+      const preStep: AgentStep = {
+        id: `prefetch-gh-${preStart}`,
+        type: 'tool_call',
+        title: 'GitHub Repo Explorer',
+        toolName: 'github_explore',
+        toolArgs: { repo: repoSlug },
+        status: 'running',
+        timestamp: preStart,
+      };
+      steps.push(preStep);
+      emit('tool_call_start', preStep);
+      const ghRes = await MCP_TOOLS_REGISTRY.github_explore.execute({ repo: repoSlug });
+      preStep.status = ghRes.success ? 'completed' : 'failed';
+      preStep.toolResult = ghRes;
+      preStep.durationMs = Date.now() - preStart;
+      emit('tool_call_result', preStep);
+      if (ghRes.success) {
+        githubContext = `\n\n[LIVE GITHUB CONTEXT: ${repoSlug}]\n${JSON.stringify(ghRes.data, null, 2)}`;
+      }
+    }
+  }
+
   const conversation: Array<{ role: string; content: string }> = [
     { role: 'system', content: systemMessage },
     ...chatHistory.slice(-6),
     {
       role: 'user',
-      content: `${prompt}${workspaceSummary}\n\n[INIXA AGENT MODE: ${mode.toUpperCase()}]\nRespond using the single JSON object protocol.`,
+      content: `${prompt}${workspaceSummary}${githubContext}\n\n[INIXA AGENT MODE: ${mode.toUpperCase()}]\nRespond using the single JSON object protocol.`,
     },
   ];
 
@@ -223,16 +320,17 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
       break;
     }
 
-    // 2. Parse JSON action with self-heal retry
+    // 2. Parse JSON action with self-heal retry (works in both workspace and general modes)
     const parsed = extractJsonAction(llmResponseText);
     if (!parsed.ok) {
-      if (mode === 'workspace' && formatRetryCount < maxFormatRetries) {
+      const allowedRetries = mode === 'workspace' ? maxFormatRetries : 1;
+      if (formatRetryCount < allowedRetries) {
         formatRetryCount++;
         retriesUsed++;
         const retryStep: AgentStep = {
           id: `${stepId}-retry`,
           type: 'retry',
-          title: `Self-healing malformed output (retry ${formatRetryCount}/${maxFormatRetries})`,
+          title: `Self-healing malformed output (retry ${formatRetryCount}/${allowedRetries})`,
           content: parsed.error,
           retryAttempt: formatRetryCount,
           status: 'completed',
@@ -245,12 +343,12 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
         conversation.push({ role: 'assistant', content: llmResponseText.slice(0, 1200) });
         conversation.push({
           role: 'user',
-          content: `[FORMAT ERROR] ${parsed.error}. Respond strictly with ONE valid JSON object wrapped in \`\`\`json ... \`\`\`.`,
+          content: `[FORMAT ERROR] ${parsed.error}. Respond strictly with ONE single valid JSON object wrapped in \`\`\`json ... \`\`\` (never concatenate multiple objects).`,
         });
         continue;
       }
 
-      finalAnswer = llmResponseText.trim();
+      finalAnswer = extractReadableFallback(llmResponseText);
       const answerStep: AgentStep = {
         id: stepId,
         type: 'answer',
@@ -603,13 +701,43 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
       continue;
     }
 
-    // Avoid dumping raw JSON objects into the workspace chat bubble
+    // Avoid dumping raw JSON objects into the chat bubble — convert structured fields cleanly
     const cleanFallback =
       (typeof actionPayload.message === 'string' && actionPayload.message.trim()) ||
       (typeof actionPayload.summary === 'string' && actionPayload.summary.trim()) ||
       (typeof actionPayload.thought === 'string' && actionPayload.thought.trim()) ||
       '';
-    finalAnswer = cleanFallback || llmResponseText;
+    if (cleanFallback) {
+      finalAnswer = cleanFallback;
+    } else {
+      const lines: string[] = [];
+      const formatVal = (val: unknown, depth = 0): void => {
+        const pad = '  '.repeat(depth);
+        if (val === null || val === undefined) return;
+        if (Array.isArray(val)) {
+          val.forEach((item) => {
+            if (typeof item === 'object' && item !== null) {
+              formatVal(item, depth + 1);
+            } else {
+              lines.push(`${pad}- ${String(item)}`);
+            }
+          });
+        } else if (typeof val === 'object') {
+          for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+            if (k === 'status') continue;
+            const heading = k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+            if (typeof v === 'object' && v !== null) {
+              lines.push(`\n${pad}**${heading}:**`);
+              formatVal(v, depth + 1);
+            } else {
+              lines.push(`${pad}- **${heading}:** ${String(v)}`);
+            }
+          }
+        }
+      };
+      formatVal(actionPayload);
+      finalAnswer = lines.join('\n').trim() || extractReadableFallback(llmResponseText);
+    }
     break;
   }
 

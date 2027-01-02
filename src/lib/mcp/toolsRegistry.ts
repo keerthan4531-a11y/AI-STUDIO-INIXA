@@ -2,12 +2,117 @@ import * as cheerio from 'cheerio';
 import vm from 'vm';
 import { MCPToolDefinition } from './types';
 
+const PRIVATE_HOST_RE = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[0-1])\.|0\.0\.0\.0|\[::1\])/i;
+
+function isSafePublicUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    if (PRIVATE_HOST_RE.test(parsed.hostname)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function fetchGitHubTreeFromHtml(
+  owner: string,
+  repo: string,
+  subPath = '',
+  branch = 'main'
+): Promise<{ items: Array<{ name: string; path: string; type: string }>; branch: string; readme?: string }> {
+  const cleanSub = subPath.replace(/^\/+|\/+$/g, '');
+  const tryBranches = Array.from(new Set([branch, 'main', 'master']));
+  let items: Array<{ name: string; path: string; type: string }> = [];
+  let resolvedBranch = branch;
+
+  for (const b of tryBranches) {
+    const pageUrl = cleanSub
+      ? `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tree/${encodeURIComponent(b)}/${cleanSub.split('/').map(encodeURIComponent).join('/')}`
+      : `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+    const res = await fetch(pageUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        Accept: 'text/html',
+      },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) continue;
+    const html = await res.text();
+    const match = html.match(/"items":(\[\{[^\]]+?\}\])/);
+    if (match?.[1]) {
+      try {
+        const parsed = JSON.parse(match[1]) as Array<{ name?: string; path?: string; contentType?: string }>;
+        items = parsed
+          .filter((entry) => entry?.name && entry?.path)
+          .map((entry) => ({
+            name: String(entry.name),
+            path: String(entry.path),
+            type: entry.contentType === 'directory' ? 'dir' : 'file',
+          }));
+        resolvedBranch = b;
+        break;
+      } catch {
+        // Continue
+      }
+    }
+  }
+
+  let readme: string | undefined;
+  if (!cleanSub) {
+    for (const b of [resolvedBranch, 'main', 'master']) {
+      try {
+        const rm = await fetch(
+          `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${encodeURIComponent(b)}/README.md`,
+          { signal: AbortSignal.timeout(6000) }
+        );
+        if (rm.ok) {
+          readme = (await rm.text()).slice(0, 2200);
+          resolvedBranch = b;
+          break;
+        }
+      } catch {
+        // Skip
+      }
+    }
+  }
+
+  return { items, branch: resolvedBranch, readme };
+}
+
+async function fetchGitHubRawFile(
+  owner: string,
+  repo: string,
+  filePath: string,
+  branch = 'main'
+): Promise<{ content: string; branch: string; url: string } | null> {
+  const cleanPath = filePath.replace(/^\/+/, '');
+  const tryBranches = Array.from(new Set([branch, 'main', 'master']));
+  for (const b of tryBranches) {
+    const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${encodeURIComponent(b)}/${cleanPath.split('/').map(encodeURIComponent).join('/')}`;
+    try {
+      const res = await fetch(rawUrl, { signal: AbortSignal.timeout(8000) });
+      if (res.ok) {
+        const text = await res.text();
+        return {
+          content: text.length > 6000 ? `${text.slice(0, 6000)}\n... [truncated]` : text,
+          branch: b,
+          url: rawUrl,
+        };
+      }
+    } catch {
+      // Continue
+    }
+  }
+  return null;
+}
+
 export const MCP_TOOLS_REGISTRY: Record<string, MCPToolDefinition> = {
   // ── 1. Web Search Tool ──────────────────────────────────────────────
   web_search: {
     name: 'web_search',
     label: 'Live Web Search',
-    description: 'Searches the live web for up-to-date real-time information, news, documentation, or facts.',
+    description: 'Searches the live web (with GitHub, Bing RSS, and Wikipedia fallbacks) for real-time information, repos, docs, or facts.',
     category: 'search',
     icon: 'Globe',
     parameters: {
@@ -23,80 +128,250 @@ export const MCP_TOOLS_REGISTRY: Record<string, MCPToolDefinition> = {
         default: 5,
       },
     },
-    execute: async (args: any) => {
+    execute: async (args: Record<string, unknown>) => {
       try {
-        let query = typeof args === 'string' ? args : (args.query || args.search || args.q || '');
+        let query = typeof args === 'string' ? args : String(args.query || args.search || args.q || '');
         if (!query && typeof args === 'object') {
           const firstVal = Object.values(args)[0];
           if (typeof firstVal === 'string') query = firstVal;
         }
-
-        if (!query || typeof query !== 'string') {
+        query = query.trim();
+        if (!query) {
           return { success: false, error: 'Query parameter is required' };
         }
 
-        const num_results = args.num_results || 5;
-        const encodedQuery = encodeURIComponent(query.trim());
-        const searchUrl = `https://html.duckduckgo.com/html/?q=${encodedQuery}`;
-
-        const res = await fetch(searchUrl, {
-          headers: {
-            'User-Agent':
-              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
-            'Accept-Language': 'en-US,en;q=0.9',
-          },
-        });
-
-        if (!res.ok) {
-          throw new Error(`Search provider returned HTTP ${res.status}`);
-        }
-
-        const html = await res.text();
-        const $ = cheerio.load(html);
+        const limit = Math.min(Math.max(Number(args.num_results) || 5, 1), 10);
         const results: Array<{ title: string; url: string; snippet: string }> = [];
+        const encodedQuery = encodeURIComponent(query);
 
-        $('.result').each((_, element) => {
-          if (results.length >= (num_results || 5)) return;
-
-          const titleElem = $(element).find('.result__title a');
-          const snippetElem = $(element).find('.result__snippet');
-          const title = titleElem.text().trim();
-          let rawUrl = titleElem.attr('href') || '';
-
-          // Unwrap DuckDuckGo redirect url
-          if (rawUrl.includes('uddg=')) {
-            const match = rawUrl.match(/uddg=([^&]+)/);
-            if (match && match[1]) {
-              rawUrl = decodeURIComponent(match[1]);
+        // Provider 1: DuckDuckGo HTML (skip silently if blocked by anomaly CAPTCHA)
+        try {
+          const res = await fetch(`https://html.duckduckgo.com/html/?q=${encodedQuery}`, {
+            headers: {
+              'User-Agent':
+                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
+              'Accept-Language': 'en-US,en;q=0.9',
+            },
+            signal: AbortSignal.timeout(7000),
+          });
+          if (res.ok) {
+            const html = await res.text();
+            if (!html.includes('anomaly-modal') && !html.includes('challenge-form')) {
+              const $ = cheerio.load(html);
+              $('.result').each((_, element) => {
+                if (results.length >= limit) return;
+                const titleElem = $(element).find('.result__title a');
+                const snippetElem = $(element).find('.result__snippet');
+                const title = titleElem.text().trim();
+                let rawUrl = titleElem.attr('href') || '';
+                if (rawUrl.includes('uddg=')) {
+                  const match = rawUrl.match(/uddg=([^&]+)/);
+                  if (match?.[1]) rawUrl = decodeURIComponent(match[1]);
+                }
+                const snippet = snippetElem.text().trim();
+                if (title && rawUrl && snippet) {
+                  results.push({ title, url: rawUrl, snippet });
+                }
+              });
             }
           }
+        } catch {
+          // Proceed to fallback providers
+        }
 
-          const snippet = snippetElem.text().trim();
-
-          if (title && rawUrl && snippet) {
-            results.push({ title, url: rawUrl, snippet });
+        // Provider 2: Direct GitHub repo search if query mentions GitHub / repos
+        if (results.length < limit && /github|repo|fastchat|open.?source|\.py\b|\.ts\b/i.test(query)) {
+          try {
+            const ghQuery = query.replace(/github|https?:\/\/\S+/gi, '').trim() || query;
+            const ghRes = await fetch(
+              `https://github.com/search?q=${encodeURIComponent(ghQuery)}&type=repositories`,
+              {
+                headers: {
+                  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                  Accept: 'text/html',
+                },
+                signal: AbortSignal.timeout(7000),
+              }
+            );
+            if (ghRes.ok) {
+              const html = await ghRes.text();
+              const slugMatches = html.matchAll(/href="\/([a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+)"[^>]*class="[^"]*prc-Link/g);
+              const seen = new Set<string>();
+              for (const m of slugMatches) {
+                const slug = m[1];
+                if (!slug || seen.has(slug) || slug.startsWith('features/') || slug.startsWith('topics/')) continue;
+                seen.add(slug);
+                results.push({
+                  title: slug,
+                  url: `https://github.com/${slug}`,
+                  snippet: `GitHub repository https://github.com/${slug} (use github_explore to inspect folders and source files).`,
+                });
+                if (results.length >= limit) break;
+              }
+            }
+          } catch {
+            // Continue
           }
-        });
+        }
+
+        // Provider 3: Bing RSS fallback
+        if (results.length < limit) {
+          try {
+            const bingRes = await fetch(`https://www.bing.com/search?format=rss&q=${encodedQuery}`, {
+              headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+              },
+              signal: AbortSignal.timeout(7000),
+            });
+            if (bingRes.ok) {
+              const xml = await bingRes.text();
+              const $ = cheerio.load(xml, { xmlMode: true });
+              $('item').each((_, item) => {
+                if (results.length >= limit) return;
+                const title = $(item).find('title').text().trim();
+                const link = $(item).find('link').text().trim();
+                const snippet = $(item).find('description').text().trim();
+                if (title && link && !results.some((r) => r.url === link)) {
+                  results.push({ title, url: link, snippet });
+                }
+              });
+            }
+          } catch {
+            // Continue
+          }
+        }
+
+        // Provider 4: Wikipedia OpenSearch fallback
+        if (results.length === 0) {
+          try {
+            const wikiRes = await fetch(
+              `https://en.wikipedia.org/w/api.php?action=opensearch&search=${encodedQuery}&limit=${limit}&format=json`,
+              { signal: AbortSignal.timeout(6000) }
+            );
+            if (wikiRes.ok) {
+              const data = (await wikiRes.json()) as [string, string[], string[], string[]];
+              const titles = data[1] || [];
+              const descs = data[2] || [];
+              const urls = data[3] || [];
+              for (let i = 0; i < titles.length; i++) {
+                results.push({
+                  title: titles[i],
+                  url: urls[i] || '',
+                  snippet: descs[i] || `Wikipedia article for ${titles[i]}`,
+                });
+              }
+            }
+          } catch {
+            // Ignore
+          }
+        }
+
+        if (results.length === 0) {
+          return {
+            success: false,
+            error: `No live search results found for "${query}". If you know a GitHub repo (e.g. owner/repo) or URL, call github_explore or fetch_web_page directly.`,
+          };
+        }
 
         return {
           success: true,
           data: {
             query,
             totalFound: results.length,
-            results: results.slice(0, num_results || 5),
+            results: results.slice(0, limit),
           },
         };
-      } catch (err: any) {
-        return { success: false, error: `Search failed: ${err.message || String(err)}` };
+      } catch (err: unknown) {
+        return { success: false, error: `Search failed: ${err instanceof Error ? err.message : String(err)}` };
       }
     },
   },
 
-  // ── 2. Fetch Web Page Tool ──────────────────────────────────────────
+  // ── 1b. GitHub Public Repository Explorer Tool ──────────────────────
+  github_explore: {
+    name: 'github_explore',
+    label: 'GitHub Repo Explorer',
+    description: 'Explores any public GitHub repository folder tree, README, or exact file contents without REST API rate limits.',
+    category: 'code',
+    icon: 'FolderGit2',
+    parameters: {
+      repo: {
+        type: 'string',
+        description: 'Repository slug like "lm-sys/FastChat" or full GitHub URL.',
+        required: true,
+      },
+      path: {
+        type: 'string',
+        description: 'Optional subfolder or file path inside the repo (e.g. "fastchat/serve/monitor/rating_systems.py").',
+        required: false,
+      },
+      branch: {
+        type: 'string',
+        description: 'Optional branch name (defaults to main, falls back to master).',
+        required: false,
+        default: 'main',
+      },
+    },
+    execute: async (args: Record<string, unknown>) => {
+      try {
+        const rawRepo = String(args.repo || args.url || '').trim();
+        const urlMatch = rawRepo.match(/github\.com\/([a-zA-Z0-9._-]+)\/([a-zA-Z0-9._-]+?)(?:\.git|\/|$)/i);
+        const slugMatch = rawRepo.match(/^([a-zA-Z0-9._-]+)\/([a-zA-Z0-9._-]+)$/);
+        const owner = urlMatch?.[1] || slugMatch?.[1] || '';
+        const repo = (urlMatch?.[2] || slugMatch?.[2] || '').replace(/\.git$/i, '');
+
+        if (!owner || !repo) {
+          return { success: false, error: 'Provide a valid GitHub repo like "lm-sys/FastChat" or https://github.com/owner/repo' };
+        }
+
+        const subPath = String(args.path || '').replace(/^\/+|\/+$/g, '');
+        const branch = String(args.branch || 'main').trim() || 'main';
+
+        // If path looks like a file, fetch raw source directly first
+        if (subPath && /\.[a-zA-Z0-9]+$/.test(subPath.split('/').pop() || '')) {
+          const rawFile = await fetchGitHubRawFile(owner, repo, subPath, branch);
+          if (rawFile) {
+            return {
+              success: true,
+              data: {
+                repo: `${owner}/${repo}`,
+                branch: rawFile.branch,
+                path: subPath,
+                type: 'file',
+                url: rawFile.url,
+                content: rawFile.content,
+              },
+            };
+          }
+        }
+
+        const treeData = await fetchGitHubTreeFromHtml(owner, repo, subPath, branch);
+        return {
+          success: true,
+          data: {
+            repo: `${owner}/${repo}`,
+            branch: treeData.branch,
+            path: subPath || '/',
+            type: 'directory',
+            items: treeData.items,
+            readme: treeData.readme,
+            cloneCommand: `git clone --depth 1 https://github.com/${owner}/${repo}.git`,
+          },
+        };
+      } catch (err: unknown) {
+        return {
+          success: false,
+          error: `GitHub explore failed: ${err instanceof Error ? err.message : String(err)}`,
+        };
+      }
+    },
+  },
+
+  // ── 2. Fetch Web Page Tool (GitHub-smart) ───────────────────────────
   fetch_web_page: {
     name: 'fetch_web_page',
     label: 'Web Page Reader',
-    description: 'Fetches and extracts clean, readable text content from any public webpage or URL.',
+    description: 'Fetches clean text from any public webpage URL, or smartly reads GitHub repos, folders, and source files.',
     category: 'web',
     icon: 'FileText',
     parameters: {
@@ -108,53 +383,88 @@ export const MCP_TOOLS_REGISTRY: Record<string, MCPToolDefinition> = {
     },
     execute: async ({ url }) => {
       try {
-        if (!url || typeof url !== 'string' || !url.startsWith('http')) {
-          return { success: false, error: 'A valid http/https URL is required' };
+        const rawUrl = typeof url === 'string' ? url.trim() : '';
+        if (!rawUrl || !isSafePublicUrl(rawUrl)) {
+          return { success: false, error: 'A valid public http/https URL is required' };
         }
 
-        const res = await fetch(url, {
+        // Smart GitHub handler for repo roots, /tree/, and /blob/ URLs
+        const ghBlob = rawUrl.match(/github\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.+)/i);
+        if (ghBlob) {
+          const file = await fetchGitHubRawFile(ghBlob[1], ghBlob[2], ghBlob[4], ghBlob[3]);
+          if (file) {
+            return {
+              success: true,
+              data: { url: file.url, title: `${ghBlob[1]}/${ghBlob[2]}/${ghBlob[4]}`, length: file.content.length, content: file.content },
+            };
+          }
+        }
+        const ghTree = rawUrl.match(/github\.com\/([^/]+)\/([^/]+?)(?:\/tree\/([^/]+)\/?(.*))?(?:\/)?(?:\?.*)?$/i);
+        if (ghTree) {
+          const info = await fetchGitHubTreeFromHtml(
+            ghTree[1],
+            ghTree[2].replace(/\.git$/i, ''),
+            ghTree[4] || '',
+            ghTree[3] || 'main'
+          );
+          if (info.items.length > 0 || info.readme) {
+            return {
+              success: true,
+              data: {
+                url: rawUrl,
+                title: `${ghTree[1]}/${ghTree[2]}`,
+                branch: info.branch,
+                items: info.items,
+                readme: info.readme || '',
+              },
+            };
+          }
+        }
+
+        const res = await fetch(rawUrl, {
           headers: {
             'User-Agent':
               'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
-            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            Accept: 'text/html,application/xhtml+xml,application/xml,text/plain;q=0.9,*/*;q=0.8',
           },
+          signal: AbortSignal.timeout(10000),
         });
 
         if (!res.ok) {
           throw new Error(`Failed to fetch URL. HTTP status: ${res.status}`);
         }
 
-        const html = await res.text();
-        const $ = cheerio.load(html);
+        const rawText = await res.text();
+        const contentType = res.headers.get('content-type') || '';
+        let title = rawUrl;
+        let textContent = rawText;
 
-        // Remove junk elements
-        $('script, style, noscript, nav, footer, header, svg, iframe, .ads, .cookie-banner').remove();
+        if (contentType.includes('text/html') || rawText.trimStart().startsWith('<')) {
+          const $ = cheerio.load(rawText);
+          $('script, style, noscript, nav, footer, header, svg, iframe, .ads, .cookie-banner').remove();
+          title = $('title').text().trim() || $('h1').first().text().trim() || 'Untitled Page';
+          textContent = $('main, article, .content, #content, body')
+            .first()
+            .text()
+            .replace(/\s+/g, ' ')
+            .trim();
+        }
 
-        const title = $('title').text().trim() || $('h1').first().text().trim() || 'Untitled Page';
-        
-        // Extract main text content
-        let textContent = $('main, article, .content, #content, body')
-          .first()
-          .text()
-          .replace(/\s+/g, ' ')
-          .trim();
-
-        // Limit content to safe token length (max 4000 characters)
-        if (textContent.length > 4000) {
-          textContent = textContent.slice(0, 4000) + '... [Content truncated for brevity]';
+        if (textContent.length > 4500) {
+          textContent = textContent.slice(0, 4500) + '... [Content truncated for brevity]';
         }
 
         return {
           success: true,
           data: {
-            url,
+            url: rawUrl,
             title,
             length: textContent.length,
             content: textContent,
           },
         };
-      } catch (err: any) {
-        return { success: false, error: `Failed to scrape page: ${err.message || String(err)}` };
+      } catch (err: unknown) {
+        return { success: false, error: `Failed to scrape page: ${err instanceof Error ? err.message : String(err)}` };
       }
     },
   },
