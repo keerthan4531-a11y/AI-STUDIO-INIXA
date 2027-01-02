@@ -3,7 +3,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronDown, ArrowDown, Plus, X, Copy, Check, RefreshCw, Paintbrush, Brain, Code, Sparkles, Coffee, FileText, Image as ImageIcon, Wand2, Settings, BookOpen, TrendingUp, Volume2, VolumeX, Mic, AlertCircle, Zap, PanelRight, Command } from 'lucide-react';
 import { cn } from '../../components/common/GlassCard';
-import { InixaLogo } from '../../components/common/Logos';
+import { ModelProviderLogo } from '../../components/common/Logos';
 import { MessageContent } from './MessageContent';
 import { TypingCursor } from '../../components/common/StreamingText';
 import { DeepThinkPanel, DeepThinkToggle, isDeepThinkModel } from './DeepThinkPanel';
@@ -97,6 +97,7 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
   const [autoAgentActive, setAutoAgentActive] = useState(false);
   const [liveAgentSteps, setLiveAgentSteps] = useState<AgentStep[]>([]);
   const [liveArtifacts, setLiveArtifacts] = useState<AgentArtifact[]>([]);
+  const [liveAgentStatus, setLiveAgentStatus] = useState<string>('');
 
   // Sync messages when session ID changes (for new chat -> saved chat transition)
   useEffect(() => {
@@ -772,7 +773,9 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
               if (!currentEventType || !dataLine) continue;
               try {
                 const data = JSON.parse(dataLine);
-                if (
+                if (currentEventType === 'agent_status' && data?.message) {
+                  setLiveAgentStatus(String(data.message));
+                } else if (
                   currentEventType === 'agent_plan' ||
                   currentEventType === 'agent_thought' ||
                   currentEventType === 'agent_retry' ||
@@ -780,6 +783,9 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
                   currentEventType === 'tool_call_result' ||
                   currentEventType === 'step_error'
                 ) {
+                  if (currentEventType === 'tool_call_start' && data?.toolName) {
+                    setLiveAgentStatus(`Running ${String(data.toolName)}…`);
+                  }
                   upsertStep(data);
                 } else if (currentEventType === 'artifact_created') {
                   currentArtifacts = [...currentArtifacts, data];
@@ -791,6 +797,7 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
                     setStreamingText(finalAgentAnswer);
                   }
                 } else if (currentEventType === 'agent_done') {
+                  setLiveAgentStatus('');
                   if (data.finalAnswer) finalAgentAnswer = data.finalAnswer;
                   if (Array.isArray(data.steps)) currentSteps = data.steps;
                   if (Array.isArray(data.artifacts)) currentArtifacts = data.artifacts;
@@ -1106,9 +1113,9 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
       <div
         ref={scrollContainerRef}
         className={cn(
-          "relative z-10 px-4 sm:px-6",
-          isLanding ? "shrink-0 w-full pt-8 lg:pt-12" : "flex-1 overflow-y-auto hide-scrollbar pt-6 lg:pt-16 pb-4",
-          isPdfActive && "pt-16"
+          "relative z-10 px-3.5 sm:px-6 overflow-x-hidden",
+          isLanding ? "shrink-0 w-full pt-4 sm:pt-8 lg:pt-12" : "flex-1 overflow-y-auto hide-scrollbar pt-4 lg:pt-16 pb-4",
+          isPdfActive && "pt-14 sm:pt-16"
         )}
       >
         
@@ -1204,34 +1211,32 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
 
                 {/* AI message - editorial prose */}
                 {!isUser && (
-                  <div className="w-full">
-                    <div className="flex items-center gap-2.5 mb-2.5">
-                      <div className="w-6 h-6 rounded-md bg-[#6D7CFF]/12 border border-[#6D7CFF]/25 flex items-center justify-center">
-                        <InixaLogo size={13} className="text-[#A5B0FF]" />
-                      </div>
-                      <span className="text-[12.5px] font-medium text-[#A1A1B5]">{displayModelLabel}</span>
+                  <div className="w-full min-w-0">
+                    <div className="flex items-center gap-2 mb-2">
+                      <ModelProviderLogo modelLabel={displayModelLabel} size={15} />
+                      <span className="text-[12.5px] font-medium text-[#B6BCC8] truncate">{displayModelLabel}</span>
                     </div>
 
                     {m.sources && m.sources.length > 0 && (
-                      <div className="pl-8 mb-4 pr-2">
+                      <div className="pl-0 sm:pl-6 mb-3 pr-0 sm:pr-2">
                         <WebSearchPanel isSearching={false} sources={m.sources} query="" />
                       </div>
                     )}
 
                     {m.agentSteps && m.agentSteps.length > 0 && (
-                      <div className="pl-8 mb-3">
+                      <div className="pl-0 sm:pl-6 mb-3">
                         <AgentTimeline steps={m.agentSteps} artifacts={m.agentArtifacts} />
                       </div>
                     )}
 
                     {m.thinking && <DeepThinkPanel thinkingContent={m.thinking} isThinking={false} modelName={displayModelLabel} />}
 
-                    <div className="pl-8">
+                    <div className="pl-0 sm:pl-6 min-w-0 overflow-x-hidden">
                       <MessageContent content={textContent} isCodex={!!isCodex} onOpenArtifact={(type, data, title) => setActiveArtifact({type, data, title})} />
                     </div>
 
                     {/* Actions */}
-                    <div className="pl-8 flex items-center gap-1 mt-2.5">
+                    <div className="pl-0 sm:pl-6 flex items-center gap-1 mt-2">
                       <button onClick={() => copyToClipboard(textContent, i)} className="p-1.5 rounded-md hover:bg-white/[0.05] text-zinc-500 hover:text-zinc-200 transition-colors" title="Copy">
                         {copiedIdx === i ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                       </button>
@@ -1261,13 +1266,13 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
               initial={{ opacity: 0, y: 6 }} 
               animate={{ opacity: 1, y: 0 }} 
               transition={{ duration: 0.16 }}
-              className="flex flex-wrap gap-2 pl-8 mt-2"
+              className="flex flex-wrap gap-2 pl-0 sm:pl-6 mt-2"
             >
               {suggestedFollowups.map((s, idx) => (
                 <button
                   key={idx}
                   onClick={() => { setSuggestedFollowups([]); handleSend(s); }}
-                  className="px-3 py-1.5 text-[12.5px] font-medium text-zinc-300 bg-[#17171A] border border-white/[0.08] rounded-lg hover:border-white/[0.18] hover:text-zinc-100 transition-colors"
+                  className="px-3 py-1.5 text-[12px] sm:text-[12.5px] font-medium text-zinc-300 bg-[#17171A] border border-white/[0.08] rounded-lg hover:border-white/[0.18] hover:text-zinc-100 transition-colors"
                 >
                   {s}
                 </button>
@@ -1283,28 +1288,39 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
           {/* Thinking while loading */}
           {loading && isThinking && <DeepThinkPanel thinkingContent={thinkingContent} isThinking={true} modelName={currentModel.label} />}
 
-          {/* Live Agent Timeline while running */}
+          {/* Live Agent Timeline while running (Claude-style real-time stream) */}
           {loading && (isAgentMode || autoAgentActive) && (
-            <div className="pl-8 mb-3">
-              <AgentTimeline steps={liveAgentSteps} artifacts={liveArtifacts} isStreaming={true} />
+            <div className="w-full min-w-0">
+              <div className="flex items-center gap-2 mb-2">
+                <ModelProviderLogo modelLabel={currentModel.label} size={15} />
+                <span className="text-[12.5px] font-medium text-[#B6BCC8] truncate">{currentModel.label}</span>
+              </div>
+              <div className="pl-0 sm:pl-6 mb-3">
+                <AgentTimeline
+                  steps={liveAgentSteps}
+                  artifacts={liveArtifacts}
+                  isStreaming={true}
+                  liveStatus={liveAgentStatus}
+                />
+              </div>
             </div>
           )}
 
           {/* Streaming */}
           {loading && isStreaming && streamingText && (
-            <div className="w-full">
-              <div className="flex items-center gap-2.5 mb-2.5">
-                <div className="w-6 h-6 rounded-md bg-[#6D7CFF]/12 border border-[#6D7CFF]/25 flex items-center justify-center">
-                  <InixaLogo size={13} className="text-[#A5B0FF]" />
+            <div className="w-full min-w-0">
+              {!(isAgentMode || autoAgentActive) && (
+                <div className="flex items-center gap-2 mb-2">
+                  <ModelProviderLogo modelLabel={currentModel.label} size={15} />
+                  <span className="text-[12.5px] font-medium text-[#B6BCC8] truncate">{currentModel.label}</span>
                 </div>
-                <span className="text-[12.5px] font-medium text-[#A1A1B5]">{currentModel.label}</span>
-              </div>
+              )}
               {searchSources.length > 0 && (
-                <div className="pl-8 mb-4 pr-2">
+                <div className="pl-0 sm:pl-6 mb-3">
                   <WebSearchPanel isSearching={false} sources={searchSources} query="" />
                 </div>
               )}
-              <div className="pl-8">
+              <div className="pl-0 sm:pl-6 min-w-0 overflow-x-hidden">
                 <MessageContent content={streamingText} isCodex={!!isCodex} onOpenArtifact={(type, data, title) => setActiveArtifact({type, data, title})} />
                 <motion.span animate={{ opacity: [1, 0] }} transition={{ duration: 0.55, repeat: Infinity }} className="inline-block w-[2px] h-4 bg-[#8491FF] ml-0.5 align-middle" />
               </div>
@@ -1314,10 +1330,8 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
           {/* Loading state */}
           {loading && !isStreaming && !isThinking && !isAgentMode && !autoAgentActive && (
             <div className="flex flex-col gap-3 w-full">
-              <div className="flex items-center gap-2.5 w-full">
-                <div className="w-6 h-6 rounded-md bg-[#6D7CFF]/12 border border-[#6D7CFF]/25 flex items-center justify-center">
-                  <InixaLogo size={13} className="text-[#A5B0FF]" />
-                </div>
+              <div className="flex items-center gap-2 w-full">
+                <ModelProviderLogo modelLabel={currentModel.label} size={15} />
                 <ThinkingAuraBar
                   compact
                   active
@@ -1327,22 +1341,27 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
               </div>
               
               {searchSources.length > 0 && (
-                <div className="pl-8 pr-2 w-full">
+                <div className="pl-0 sm:pl-6 w-full">
                   <WebSearchPanel isSearching={isSearching} sources={searchSources} query="" />
                 </div>
               )}
             </div>
           )}
         </div>
-        {!isLanding && <div ref={endRef} className="h-[220px] sm:h-[240px] w-full shrink-0" />}
+        {!isLanding && <div ref={endRef} className="h-[230px] lg:h-[220px] w-full shrink-0" />}
       </div>
 
       {/* Input area */}
       <div className={cn(
         "z-[300] pointer-events-none transition-all",
-        isLanding ? "relative w-full max-w-3xl mx-auto px-4 sm:px-6 shrink-0" : "absolute bottom-0 left-0 right-0"
+        isLanding
+          ? "relative w-full max-w-3xl mx-auto px-3.5 sm:px-6 shrink-0 pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-0"
+          : "absolute bottom-0 left-0 right-0"
       )}>
-        <div className={cn("max-w-3xl mx-auto flex flex-col items-center gap-2.5", !isLanding && "px-4 pb-5 sm:pb-6 pt-10 bg-gradient-to-t from-[#0B0C10] via-[#0B0C10]/92 to-transparent")}>
+        <div className={cn(
+          "max-w-3xl mx-auto flex flex-col items-center gap-2.5",
+          !isLanding && "px-3 sm:px-4 pb-[calc(4.6rem+env(safe-area-inset-bottom))] lg:pb-6 pt-8 sm:pt-10 bg-gradient-to-t from-[#0B0C10] via-[#0B0C10]/94 to-transparent"
+        )}>
           <div className="w-full pointer-events-auto flex flex-col gap-2.5">
             <input type="file" ref={fileInputRef} onChange={handleFileSelect} accept="image/*,.pdf,.docx,.txt,.csv,.json,.md,.py,.js,.ts,.jsx,.tsx,.html,.css,.xml,.yaml,.yml,.toml,.log,.sql,.sh,.bat,.c,.cpp,.h,.java,.go,.rs,.rb,.php,.swift,.kt" className="hidden" multiple />
             

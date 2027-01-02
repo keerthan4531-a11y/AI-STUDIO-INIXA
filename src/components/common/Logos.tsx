@@ -98,11 +98,121 @@ export const BaiduLogo = ({ size = 20, color = "currentColor" }: { size?: number
 );
 
 export const InixaLogo = ({ size = 24, className = "" }: { size?: number; className?: string }) => (
-  <img 
-    src="/icon-512x512.png" 
-    alt="Inixa Logo" 
-    width={size} 
-    height={size} 
-    className={`object-contain ${className}`}
-  />
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 28 28"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-label="Inixa Logo"
+    className={`shrink-0 ${className}`}
+  >
+    <defs>
+      <linearGradient id="inixa-prism-a" x1="3" y1="3" x2="25" y2="25" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#9AA6FF" />
+        <stop offset="100%" stopColor="#6D7CFF" />
+      </linearGradient>
+      <linearGradient id="inixa-prism-b" x1="25" y1="3" x2="3" y2="25" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#E2E6FF" />
+        <stop offset="100%" stopColor="#67E8F9" />
+      </linearGradient>
+    </defs>
+    <path
+      d="M14 2.5L23.5 14L14 25.5L4.5 14L14 2.5Z"
+      stroke="url(#inixa-prism-a)"
+      strokeWidth="1.9"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M9.2 9.2L18.8 18.8M18.8 9.2L9.2 18.8"
+      stroke="url(#inixa-prism-b)"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+    />
+    <circle cx="14" cy="14" r="2.1" fill="#F4F6FF" />
+  </svg>
 );
+
+export const ModelProviderLogo = ({
+  modelLabel = "",
+  size = 15,
+  className = "",
+}: {
+  modelLabel?: string;
+  size?: number;
+  className?: string;
+}) => {
+  const m = modelLabel.toLowerCase();
+  if (m.includes("claude") || m.includes("anthropic") || m.includes("haiku") || m.includes("sonnet") || m.includes("opus")) {
+    return (
+      <span className={`inline-flex items-center justify-center shrink-0 ${className}`}>
+        <ClaudeLogo size={size} color="#E08A68" />
+      </span>
+    );
+  }
+  if (m.includes("gpt") || m.includes("openai") || m.includes("codex") || /\bo[134]\b/.test(m)) {
+    return (
+      <span className={`inline-flex items-center justify-center shrink-0 ${className}`}>
+        <OpenAILogo size={size} color="#EAEAEA" />
+      </span>
+    );
+  }
+  if (m.includes("gemini") || m.includes("google")) {
+    return (
+      <span className={`inline-flex items-center justify-center shrink-0 ${className}`}>
+        <GeminiLogo size={size} />
+      </span>
+    );
+  }
+  if (m.includes("deepseek")) {
+    return (
+      <span className={`inline-flex items-center justify-center shrink-0 ${className}`}>
+        <DeepSeekLogo size={size} color="#6D8BFF" />
+      </span>
+    );
+  }
+  if (m.includes("grok") || m.includes("xai")) {
+    return (
+      <span className={`inline-flex items-center justify-center shrink-0 ${className}`}>
+        <GrokLogo size={size} color="#EAEAEA" />
+      </span>
+    );
+  }
+  if (m.includes("kimi") || m.includes("moonshot")) {
+    return (
+      <span className={`inline-flex items-center justify-center shrink-0 ${className}`}>
+        <KimiLogo size={size} />
+      </span>
+    );
+  }
+  if (m.includes("qwen")) {
+    return (
+      <span className={`inline-flex items-center justify-center shrink-0 ${className}`}>
+        <QwenLogo size={size} />
+      </span>
+    );
+  }
+  if (m.includes("minimax")) {
+    return (
+      <span className={`inline-flex items-center justify-center shrink-0 ${className}`}>
+        <MiniMaxLogo size={size} />
+      </span>
+    );
+  }
+  if (m.includes("llama") || m.includes("meta")) {
+    return (
+      <span className={`inline-flex items-center justify-center shrink-0 ${className}`}>
+        <MetaLogo size={size} color="#7CB3FF" />
+      </span>
+    );
+  }
+  if (m.includes("glm") || m.includes("zai")) {
+    return (
+      <span className={`inline-flex items-center justify-center shrink-0 ${className}`}>
+        <ZaiLogo size={size} color="#4ADE80" />
+      </span>
+    );
+  }
+  return <InixaLogo size={size} className={className} />;
+};
+

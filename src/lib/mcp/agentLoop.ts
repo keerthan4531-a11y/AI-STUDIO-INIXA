@@ -340,7 +340,22 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
     const stepId = `step-${iterations}-${Date.now()}`;
     const stepStartTime = Date.now();
 
-    emit('agent_status', { message: `Step ${iterations}: Planning & acting…` });
+    const lastToolStep = [...steps].reverse().find((s) => s.type === 'tool_call');
+    const lastRetryStep = steps[steps.length - 1]?.type === 'retry';
+    const livePhaseMsg =
+      iterations === 1
+        ? promptRequiresCodeRun
+          ? 'Drafting script & preparing code_interpreter…'
+          : mode === 'workspace'
+            ? 'Inspecting workspace & planning edits…'
+            : 'Analyzing request & planning tool steps…'
+        : lastRetryStep
+          ? 'Self-healing tool format & retrying…'
+          : lastToolStep?.toolName
+            ? `Reviewing ${lastToolStep.toolName} output & verifying…`
+            : `Step ${iterations}: Refining next action…`;
+
+    emit('agent_status', { message: livePhaseMsg, iteration: iterations });
 
     // 1. Call LLM Completions
     let llmResponseText = '';

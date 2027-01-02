@@ -255,7 +255,7 @@ export const BoltStyleChatInput = React.forwardRef(
         </AnimatePresence>
 
         {/* Liquid Glass Composer Shell */}
-        <div className="relative liquid-glass composer-focus rounded-[22px] transition-all duration-200">
+        <div className="relative liquid-glass composer-focus rounded-[20px] sm:rounded-[22px] transition-all duration-200">
           {/* Textarea */}
           <div className="relative">
             <textarea
@@ -268,7 +268,7 @@ export const BoltStyleChatInput = React.forwardRef(
               onKeyDown={handleKeyDown}
               placeholder={isListening ? 'Listening… speak now' : placeholder}
               className={cn(
-                'w-full resize-none bg-transparent text-[15px] leading-relaxed text-[#EAEAEA] placeholder:text-[#8E95A5]/75 px-5 pt-4 pb-2.5 focus:outline-none min-h-[64px] max-h-[196px]',
+                'w-full resize-none bg-transparent text-[16px] sm:text-[15px] leading-relaxed text-[#EAEAEA] placeholder:text-[#8E95A5]/75 px-4 sm:px-5 pt-3.5 sm:pt-4 pb-2 focus:outline-none min-h-[54px] sm:min-h-[64px] max-h-[196px]',
                 isListening && 'placeholder:text-[#96A0FF]'
               )}
               rows={1}
@@ -406,13 +406,13 @@ export const BoltStyleChatInput = React.forwardRef(
           </AnimatePresence>
 
           {/* Decluttered Toolbar */}
-          <div className="flex items-center justify-between gap-2 px-3 pb-3 pt-1">
-            {/* Left controls: Attach + Smart Mode Pills */}
-            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+          <div className="flex items-center justify-between gap-2 px-2.5 sm:px-3 pb-2.5 sm:pb-3 pt-1">
+            {/* Left controls: Attach + Smart Mode Pills (single-line scrollable on narrow phones) */}
+            <div className="flex items-center gap-1 sm:gap-1.5 flex-nowrap overflow-x-auto hide-scrollbar min-w-0">
               <button
                 type="button"
                 onClick={onFileUploadClick}
-                className="flex items-center justify-center w-8 h-8 rounded-full text-[#8E95A5] hover:text-[#EAEAEA] hover:bg-white/[0.07] transition-colors"
+                className="flex items-center justify-center w-8 h-8 rounded-full text-[#8E95A5] hover:text-[#EAEAEA] hover:bg-white/[0.07] transition-colors shrink-0"
                 title="Attach files"
                 aria-label="Attach files"
               >
@@ -424,7 +424,7 @@ export const BoltStyleChatInput = React.forwardRef(
                 onClick={onToggleSearch}
                 aria-pressed={Boolean(showSearch)}
                 className={cn(
-                  'h-8 rounded-full flex items-center gap-1.5 px-3 text-[12px] font-medium transition-all whitespace-nowrap shrink-0',
+                  'h-8 rounded-full flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 text-[11.5px] sm:text-[12px] font-medium transition-all whitespace-nowrap shrink-0',
                   showSearch
                     ? 'bg-[#6D7CFF]/18 text-[#C9D0FF] shadow-[0_0_18px_-4px_rgba(109,124,255,0.55),inset_0_1px_0_rgba(255,255,255,0.14)]'
                     : 'bg-white/[0.03] text-[#8E95A5] hover:text-[#EAEAEA] hover:bg-white/[0.065]'
@@ -439,7 +439,7 @@ export const BoltStyleChatInput = React.forwardRef(
                 onClick={onToggleThink}
                 aria-pressed={Boolean(showThink)}
                 className={cn(
-                  'h-8 rounded-full flex items-center gap-1.5 px-3 text-[12px] font-medium transition-all whitespace-nowrap shrink-0',
+                  'h-8 rounded-full flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 text-[11.5px] sm:text-[12px] font-medium transition-all whitespace-nowrap shrink-0',
                   showThink
                     ? 'bg-[#6D7CFF]/18 text-[#C9D0FF] shadow-[0_0_18px_-4px_rgba(109,124,255,0.55),inset_0_1px_0_rgba(255,255,255,0.14)]'
                     : 'bg-white/[0.03] text-[#8E95A5] hover:text-[#EAEAEA] hover:bg-white/[0.065]'
@@ -454,7 +454,7 @@ export const BoltStyleChatInput = React.forwardRef(
                 onClick={onToggleAgent}
                 aria-pressed={Boolean(showAgent)}
                 className={cn(
-                  'h-8 rounded-full flex items-center gap-1.5 px-3 text-[12px] font-medium transition-all whitespace-nowrap shrink-0',
+                  'h-8 rounded-full flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 text-[11.5px] sm:text-[12px] font-medium transition-all whitespace-nowrap shrink-0',
                   showAgent
                     ? 'bg-[#6D7CFF]/20 text-[#D0D6FF] shadow-[0_0_20px_-4px_rgba(109,124,255,0.6),inset_0_1px_0_rgba(255,255,255,0.16)]'
                     : 'bg-white/[0.03] text-[#8E95A5] hover:text-[#EAEAEA] hover:bg-white/[0.065]'
