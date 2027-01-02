@@ -2095,7 +2095,7 @@ export async function POST(req: Request) {
       });
     }
 
-    // Direct OxAlpha routing (Ox Alpha Stealth — STRICT: NO FALLBACK, SHOW REAL ERROR)
+    // Direct OxAlpha routing (Ox Alpha Stealth — STRICT: NO FALLBACK, Persistent Session Reuse)
     else if (
       selectedModel.startsWith('oxalpha/') || 
       selectedModel.startsWith('oxalpha') || 
@@ -2129,19 +2129,50 @@ export async function POST(req: Request) {
         'Origin': 'https://oxalpha.com',
       };
 
+      const g = globalThis as any;
+      if (!g.__oxSession) {
+        g.__oxSession = { csrf: '', cookieMap: new Map<string, string>(), updatedAt: 0 };
+      }
+      const oxSession = g.__oxSession as { csrf: string; cookieMap: Map<string, string>; updatedAt: number };
+
+      const absorbOxCookies = (res: Response) => {
+        const list = typeof (res.headers as any).getSetCookie === 'function'
+          ? (res.headers as any).getSetCookie()
+          : (res.headers.get('set-cookie') || '').split(/,(?=[^;]+=[^;]+)/);
+        for (const raw of list) {
+          const pair = String(raw).split(';')[0].trim();
+          const eq = pair.indexOf('=');
+          if (eq > 0) {
+            oxSession.cookieMap.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim());
+          }
+        }
+      };
+
+      const getOxCookieHeader = () =>
+        Array.from(oxSession.cookieMap.entries()).map(([k, v]) => `${k}=${v}`).join('; ');
+
       try {
-        // Initialize fresh guest session & CSRF token from oxalpha.com/chat
-        const initRes = await fetch('https://oxalpha.com/chat', {
-          headers: oxHeaders,
-          cache: 'no-store'
-        });
-        const html = await initRes.text();
-        const csrfMatch = html.match(/<meta name="csrf-token" content="([^"]+)"/);
-        const oxCsrf = csrfMatch ? csrfMatch[1] : '';
-        const setCookies = typeof (initRes.headers as any).getSetCookie === 'function'
-          ? (initRes.headers as any).getSetCookie()
-          : (initRes.headers.get('set-cookie') || '').split(/,(?=[^;]+=[^;]+)/);
-        const oxCookies = setCookies.map((c: string) => c.split(';')[0].trim()).filter(Boolean).join('; ');
+        // Optional user-verified session from .env (OXALPHA_COOKIE / OXALPHA_CSRF) takes precedence
+        const envCsrf = process.env.OXALPHA_CSRF?.trim();
+        const envCookie = process.env.OXALPHA_COOKIE?.trim();
+
+        let activeCsrf = envCsrf || oxSession.csrf;
+        let activeCookie = envCookie || getOxCookieHeader();
+
+        // Initialize or refresh guest session only when missing or older than 30 minutes
+        if (!activeCsrf || !activeCookie || (!envCookie && Date.now() - oxSession.updatedAt > 30 * 60 * 1000)) {
+          const initRes = await fetch('https://oxalpha.com/chat', {
+            headers: oxHeaders,
+            cache: 'no-store'
+          });
+          const html = await initRes.text();
+          const csrfMatch = html.match(/<meta name="csrf-token" content="([^"]+)"/);
+          if (csrfMatch) oxSession.csrf = csrfMatch[1];
+          absorbOxCookies(initRes);
+          oxSession.updatedAt = Date.now();
+          activeCsrf = envCsrf || oxSession.csrf;
+          activeCookie = envCookie || getOxCookieHeader();
+        }
 
         proxyResponse = await fetch('https://oxalpha.com/api/chat', {
           method: 'POST',
@@ -2149,14 +2180,20 @@ export async function POST(req: Request) {
             ...oxHeaders,
             'Content-Type': 'application/json',
             'Accept': 'text/event-stream',
-            'X-CSRF-TOKEN': oxCsrf,
-            'Cookie': oxCookies
+            'X-CSRF-TOKEN': activeCsrf,
+            'Cookie': activeCookie
           },
           body: JSON.stringify({
             model: 'z-ai/glm-5.3-flash',
             messages: cleanMessages
           })
         });
+
+        // Persist refreshed session cookies from response (mirrors browser credentials: "include")
+        if (!envCookie && proxyResponse.ok) {
+          absorbOxCookies(proxyResponse);
+          oxSession.updatedAt = Date.now();
+        }
       } catch (e: any) {
         console.error(`[OxAlpha Route] Connection error: ${e.message}`);
         return NextResponse.json(
@@ -2168,6 +2205,12 @@ export async function POST(req: Request) {
       if (!proxyResponse.ok) {
         const oxErr = await proxyResponse.text();
         console.error(`[OxAlpha Route] HTTP ${proxyResponse.status}: ${oxErr}`);
+        // If CSRF expired (419), clear cached session so next request re-initializes cleanly
+        if (proxyResponse.status === 419) {
+          oxSession.csrf = '';
+          oxSession.cookieMap.clear();
+          oxSession.updatedAt = 0;
+        }
         return NextResponse.json(
           {
             error: `OxAlpha HTTP ${proxyResponse.status}: ${oxErr}`,
