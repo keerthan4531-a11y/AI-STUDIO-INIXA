@@ -98,39 +98,14 @@ export const BaiduLogo = ({ size = 20, color = "currentColor" }: { size?: number
 );
 
 export const InixaLogo = ({ size = 24, className = "" }: { size?: number; className?: string }) => (
-  <svg
+  <img
+    src="/inixa-logo.png"
     width={size}
     height={size}
-    viewBox="0 0 28 28"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    aria-label="Inixa Logo"
-    className={`shrink-0 ${className}`}
-  >
-    <defs>
-      <linearGradient id="inixa-prism-a" x1="3" y1="3" x2="25" y2="25" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#9AA6FF" />
-        <stop offset="100%" stopColor="#6D7CFF" />
-      </linearGradient>
-      <linearGradient id="inixa-prism-b" x1="25" y1="3" x2="3" y2="25" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#E2E6FF" />
-        <stop offset="100%" stopColor="#67E8F9" />
-      </linearGradient>
-    </defs>
-    <path
-      d="M14 2.5L23.5 14L14 25.5L4.5 14L14 2.5Z"
-      stroke="url(#inixa-prism-a)"
-      strokeWidth="1.9"
-      strokeLinejoin="round"
-    />
-    <path
-      d="M9.2 9.2L18.8 18.8M18.8 9.2L9.2 18.8"
-      stroke="url(#inixa-prism-b)"
-      strokeWidth="1.9"
-      strokeLinecap="round"
-    />
-    <circle cx="14" cy="14" r="2.1" fill="#F4F6FF" />
-  </svg>
+    alt="Inixa Logo"
+    className={`shrink-0 rounded-md object-cover ${className}`}
+    style={{ width: size, height: size }}
+  />
 );
 
 export const ModelProviderLogo = ({

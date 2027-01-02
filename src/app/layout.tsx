@@ -36,7 +36,8 @@ export default function RootLayout({
       className={`dark ${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
     >
       <head>
-        <link rel="icon" href="/icon-512x512.png" />
+        <link rel="icon" type="image/png" href="/icon-512x512.png" />
+        <link rel="apple-touch-icon" href="/icon-192x192.png" />
         <meta name="theme-color" content="#0B0C10" />
         <meta
           name="viewport"
