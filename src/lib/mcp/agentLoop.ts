@@ -196,6 +196,58 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
   const maxFormatRetries = 2;
   let formatRetryCount = 0;
   let planEmitted = false;
+  let mutatedFilesCount = 0;
+
+  const extractFileCandidate = (raw: unknown): { path: string; content: string } | { path: string; search: string; replace: string } | null => {
+    if (!raw || typeof raw !== 'object') return null;
+    const rec = raw as Record<string, unknown>;
+    const args =
+      rec.action_input && typeof rec.action_input === 'object'
+        ? (rec.action_input as Record<string, unknown>)
+        : rec.arguments && typeof rec.arguments === 'object'
+          ? (rec.arguments as Record<string, unknown>)
+          : rec.input && typeof rec.input === 'object'
+            ? (rec.input as Record<string, unknown>)
+            : rec;
+
+    const rawPath =
+      typeof args.path === 'string'
+        ? args.path
+        : typeof args.filePath === 'string'
+          ? args.filePath
+          : typeof args.file_path === 'string'
+            ? args.file_path
+            : typeof args.file === 'string'
+              ? args.file
+              : typeof args.filename === 'string'
+                ? args.filename
+                : typeof args.name === 'string'
+                  ? args.name
+                  : '';
+
+    const normalized = normalizeVirtualPath(rawPath);
+    if (!normalized) return null;
+
+    if (typeof args.search === 'string' && typeof args.replace === 'string') {
+      return { path: normalized, search: args.search, replace: args.replace };
+    }
+
+    const rawContent =
+      typeof args.content === 'string'
+        ? args.content
+        : typeof args.code === 'string'
+          ? args.code
+          : typeof args.text === 'string'
+            ? args.text
+            : typeof args.body === 'string'
+              ? args.body
+              : null;
+
+    if (rawContent !== null) {
+      return { path: normalized, content: rawContent };
+    }
+    return null;
+  };
 
   const emit = (type: string, payload: unknown) => {
     onEvent?.({ type, payload });
@@ -414,11 +466,12 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
         const normalized = normalizeVirtualPath(rawPath);
         if (!normalized || typeof rawContent !== 'string') continue;
         vfs[normalized] = rawContent;
+        mutatedFilesCount++;
         writtenPaths.push(normalized);
         const fileStep: AgentStep = {
           id: `${stepId}-file-${writtenPaths.length}`,
           type: 'tool_call',
-          title: `write file`,
+          title: `write_file ${normalized}`,
           toolName: 'write_file',
           toolArgs: { path: normalized, bytes: rawContent.length },
           toolResult: { success: true, data: { path: normalized, bytes: rawContent.length } },
@@ -463,50 +516,83 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
       }
     }
 
-    // 5b. Handle file_edits / changes arrays (e.g. { edits: [{ path, content }] })
-    const batchEdits = Array.isArray(actionPayload.file_edits)
-      ? actionPayload.file_edits
-      : Array.isArray(actionPayload.tool_calls)
-        ? actionPayload.tool_calls
-        : null;
+    // 5b. Handle array-based file writes/edits (files, file_edits, edits, changes, updates, tool_calls)
+    const batchEdits = Array.isArray(actionPayload.files)
+      ? actionPayload.files
+      : Array.isArray(actionPayload.file_edits)
+        ? actionPayload.file_edits
+        : Array.isArray(actionPayload.edits)
+          ? actionPayload.edits
+          : Array.isArray(actionPayload.changes)
+            ? actionPayload.changes
+            : Array.isArray(actionPayload.updates)
+              ? actionPayload.updates
+              : Array.isArray(actionPayload.tool_calls)
+                ? actionPayload.tool_calls
+                : null;
     if (mode === 'workspace' && batchEdits && batchEdits.length > 0) {
       const appliedPaths: string[] = [];
       for (let idx = 0; idx < batchEdits.length; idx++) {
-        const item = batchEdits[idx];
-        if (!item || typeof item !== 'object') continue;
-        const rec = item as Record<string, unknown>;
-        const args =
-          rec.action_input && typeof rec.action_input === 'object'
-            ? (rec.action_input as Record<string, unknown>)
-            : rec.arguments && typeof rec.arguments === 'object'
-              ? (rec.arguments as Record<string, unknown>)
-              : rec;
-        const rawPath = typeof args.path === 'string' ? args.path : '';
-        const content = typeof args.content === 'string' ? args.content : null;
-        const normalized = normalizeVirtualPath(rawPath);
-        if (normalized && content !== null) {
-          vfs[normalized] = content;
-          appliedPaths.push(normalized);
-          const fileStep: AgentStep = {
+        const candidate = extractFileCandidate(batchEdits[idx]);
+        if (!candidate) continue;
+
+        if ('search' in candidate) {
+          if (!(candidate.path in vfs)) continue;
+          const patched = applyPatchToFile(vfs[candidate.path], candidate.search, candidate.replace);
+          if (!patched.ok) continue;
+          vfs[candidate.path] = patched.content;
+          mutatedFilesCount++;
+          appliedPaths.push(candidate.path);
+          const patchStep: AgentStep = {
             id: `${stepId}-batch-${idx + 1}`,
             type: 'tool_call',
-            title: 'write file',
-            toolName: 'write_file',
-            toolArgs: { path: normalized, bytes: content.length },
-            toolResult: { success: true, data: { path: normalized, bytes: content.length } },
+            title: `patch_file ${candidate.path}`,
+            toolName: 'patch_file',
+            toolArgs: { path: candidate.path, bytes: patched.content.length },
+            toolResult: { success: true, data: { path: candidate.path, patched: true } },
             status: 'completed',
             timestamp: Date.now(),
             durationMs: Date.now() - stepStartTime,
           };
-          steps.push(fileStep);
-          emit('tool_call_result', fileStep);
-          emit('file_updated', { path: normalized, content });
+          steps.push(patchStep);
+          emit('tool_call_result', patchStep);
+          emit('file_updated', { path: candidate.path, content: patched.content });
+          continue;
         }
+
+        vfs[candidate.path] = candidate.content;
+        mutatedFilesCount++;
+        appliedPaths.push(candidate.path);
+        const fileStep: AgentStep = {
+          id: `${stepId}-batch-${idx + 1}`,
+          type: 'tool_call',
+          title: `write_file ${candidate.path}`,
+          toolName: 'write_file',
+          toolArgs: { path: candidate.path, bytes: candidate.content.length },
+          toolResult: { success: true, data: { path: candidate.path, bytes: candidate.content.length } },
+          status: 'completed',
+          timestamp: Date.now(),
+          durationMs: Date.now() - stepStartTime,
+        };
+        steps.push(fileStep);
+        emit('tool_call_result', fileStep);
+        emit('file_updated', { path: candidate.path, content: candidate.content });
+
+        const artifact: AgentArtifact = {
+          id: `file-${Date.now()}-${idx + 1}`,
+          title: candidate.path,
+          type: 'file',
+          content: candidate.content,
+          meta: { size: candidate.content.length },
+        };
+        artifacts.push(artifact);
+        emit('artifact_created', artifact);
       }
       if (appliedPaths.length > 0) {
         finalAnswer =
           (typeof actionPayload.final_answer === 'string' && actionPayload.final_answer.trim()) ||
           (typeof actionPayload.message === 'string' && actionPayload.message.trim()) ||
+          (typeof actionPayload.summary === 'string' && actionPayload.summary.trim()) ||
           `Applied updates to ${appliedPaths.join(', ')}. Live preview updated.`;
         const doneStep: AgentStep = {
           id: `${stepId}-answer`,
@@ -525,12 +611,44 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
 
     // 5c. Final Answer reached
     if (actionPayload.final_answer || actionPayload.action === 'final_answer') {
-      finalAnswer =
+      const candidateFinal =
         typeof actionPayload.final_answer === 'string'
           ? actionPayload.final_answer
           : typeof actionPayload.action_input === 'string'
             ? actionPayload.action_input
             : JSON.stringify(actionPayload.action_input || '');
+
+      // Guard against claiming files were built/created when zero files were mutated
+      if (
+        mode === 'workspace' &&
+        mutatedFilesCount === 0 &&
+        formatRetryCount < maxFormatRetries &&
+        /\b(created|updated|built|generated|implemented|added|wrote|refactored|modified|redesigned)\b/i.test(candidateFinal)
+      ) {
+        formatRetryCount++;
+        retriesUsed++;
+        const guardStep: AgentStep = {
+          id: `${stepId}-guard-retry`,
+          type: 'retry',
+          title: `Self-healing: enforcing write_file (${formatRetryCount}/${maxFormatRetries})`,
+          content: 'Model described code changes without calling write_file. Requesting actual file write.',
+          retryAttempt: formatRetryCount,
+          status: 'completed',
+          timestamp: Date.now(),
+          durationMs: Date.now() - stepStartTime,
+        };
+        steps.push(guardStep);
+        emit('agent_retry', guardStep);
+        conversation.push({ role: 'assistant', content: llmResponseText.slice(0, 1200) });
+        conversation.push({
+          role: 'user',
+          content:
+            '[ACTION REQUIRED] You have NOT called write_file yet so the workspace and live preview were NOT updated. Do NOT return final_answer yet — respond right now with ONE valid JSON object using "action": "write_file" and complete working code in "action_input": { "path": "/App.tsx", "content": "..." }.',
+        });
+        continue;
+      }
+
+      finalAnswer = candidateFinal;
       const answerStep: AgentStep = {
         id: `${stepId}-answer`,
         type: 'answer',
@@ -601,6 +719,7 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
           toolResult = { success: false, error: 'Invalid file path.' };
         } else {
           vfs[path] = content;
+          mutatedFilesCount++;
           emit('file_updated', { path, content });
           artifacts.push({
             id: `file-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
@@ -624,6 +743,7 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
             toolResult = { success: false, error: patched.error };
           } else {
             vfs[path] = patched.content;
+            mutatedFilesCount++;
             emit('file_updated', { path, content: patched.content });
             toolResult = { success: true, data: { path, patched: true } };
           }
@@ -634,6 +754,7 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
           toolResult = { success: false, error: `File not found: ${String(toolArgs.path || '')}` };
         } else {
           delete vfs[path];
+          mutatedFilesCount++;
           emit('file_deleted', { path });
           toolResult = { success: true, data: { path, deleted: true } };
         }
@@ -707,6 +828,36 @@ export async function executeAgentLoop(options: RunAgentOptions): Promise<AgentE
       (typeof actionPayload.summary === 'string' && actionPayload.summary.trim()) ||
       (typeof actionPayload.thought === 'string' && actionPayload.thought.trim()) ||
       '';
+
+    if (
+      mode === 'workspace' &&
+      mutatedFilesCount === 0 &&
+      formatRetryCount < maxFormatRetries &&
+      /\b(created|updated|built|generated|implemented|added|wrote|refactored|modified|redesigned)\b/i.test(cleanFallback)
+    ) {
+      formatRetryCount++;
+      retriesUsed++;
+      const guardStep: AgentStep = {
+        id: `${stepId}-fallback-guard`,
+        type: 'retry',
+        title: `Self-healing: enforcing write_file (${formatRetryCount}/${maxFormatRetries})`,
+        content: 'Received summary without tool call. Requesting explicit write_file action.',
+        retryAttempt: formatRetryCount,
+        status: 'completed',
+        timestamp: Date.now(),
+        durationMs: Date.now() - stepStartTime,
+      };
+      steps.push(guardStep);
+      emit('agent_retry', guardStep);
+      conversation.push({ role: 'assistant', content: llmResponseText.slice(0, 1200) });
+      conversation.push({
+        role: 'user',
+        content:
+          '[ACTION REQUIRED] No files were modified yet. Do NOT describe changes without writing them. Respond strictly with ONE JSON object: { "thought": "...", "action": "write_file", "action_input": { "path": "/App.tsx", "content": "..." } }.',
+      });
+      continue;
+    }
+
     if (cleanFallback) {
       finalAnswer = cleanFallback;
     } else {

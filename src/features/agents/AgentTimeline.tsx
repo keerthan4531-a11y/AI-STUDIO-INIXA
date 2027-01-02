@@ -19,11 +19,43 @@ import {
   FileCode2,
 } from 'lucide-react';
 import { AgentStep, AgentArtifact } from '@/lib/mcp/types';
+import { ThinkingAuraBar, BashToolRunner, NeuralOrb } from './AgentMotionStates';
 
 interface AgentTimelineProps {
   steps: AgentStep[];
   artifacts?: AgentArtifact[];
   isStreaming?: boolean;
+}
+
+function buildCommandPreview(step: AgentStep): string {
+  const name = step.toolName || 'exec';
+  const args = step.toolArgs;
+  if (!args || typeof args !== 'object') return step.title || name;
+
+  if (typeof args.path === 'string' && args.path) {
+    if (name === 'write_file' && typeof args.bytes === 'number') {
+      return `${name} ${args.path} (${args.bytes}b)`;
+    }
+    return `${name} ${args.path}`;
+  }
+  if (typeof args.repo === 'string' && args.repo) {
+    const sub = typeof args.path === 'string' && args.path ? `/${args.path}` : '';
+    return `${name} ${args.repo}${sub}`;
+  }
+  if (typeof args.query === 'string' && args.query) {
+    return `${name} "${args.query.slice(0, 42)}"`;
+  }
+  if (typeof args.url === 'string' && args.url) {
+    return `${name} ${args.url.slice(0, 46)}`;
+  }
+  if (typeof args.command === 'string' && args.command) {
+    return args.command.slice(0, 54);
+  }
+  if (typeof args.code === 'string' && args.code) {
+    const firstLine = args.code.split('\n')[0]?.trim() || '';
+    return `${name} ${firstLine.slice(0, 38)}`;
+  }
+  return step.title || name;
 }
 
 export const AgentTimeline: React.FC<AgentTimelineProps> = ({
@@ -37,7 +69,7 @@ export const AgentTimeline: React.FC<AgentTimelineProps> = ({
     setExpandedStepIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const getToolIcon = (toolName?: string, type?: string) => {
+  const getStepIcon = (toolName?: string, type?: string) => {
     if (type === 'plan') return <ListChecks className="w-3.5 h-3.5 text-[#8491FF]" />;
     if (type === 'retry') return <RefreshCw className="w-3.5 h-3.5 text-amber-400" />;
     if (type === 'thought') return <BrainCircuit className="w-3.5 h-3.5 text-[#A5B0FF]" />;
@@ -68,9 +100,15 @@ export const AgentTimeline: React.FC<AgentTimelineProps> = ({
   if (!steps || steps.length === 0) {
     if (isStreaming) {
       return (
-        <div className="flex items-center gap-2.5 py-2.5 px-3.5 mb-3 rounded-xl bg-[#14161D] border border-white/[0.06] text-[#B6BCC8] text-xs">
-          <BrainCircuit className="w-4 h-4 text-[#8491FF] animate-pulse shrink-0" />
-          <span>Planning steps and preparing workspace tools…</span>
+        <div className="mb-3">
+          <ThinkingAuraBar
+            phases={[
+              'Reasoning through request',
+              'Planning workspace edits',
+              'Preparing tool actions',
+            ]}
+            active
+          />
         </div>
       );
     }
@@ -81,8 +119,10 @@ export const AgentTimeline: React.FC<AgentTimelineProps> = ({
     <div className="space-y-2 mb-3 w-full">
       <div className="flex items-center justify-between px-1 text-[11px] font-medium text-[#8E95A5]">
         <div className="flex items-center gap-1.5">
-          <BrainCircuit className="w-3.5 h-3.5 text-[#8491FF]" />
-          <span>Agent Execution Trace</span>
+          <NeuralOrb active={isStreaming} size="sm" />
+          <span className={isStreaming ? 'shimmer-text-2027' : ''}>
+            {isStreaming ? 'Executing trace' : 'Agent Execution Trace'}
+          </span>
         </div>
         <span className="font-mono text-[10.5px] tabular-nums">{steps.length} steps</span>
       </div>
@@ -90,13 +130,61 @@ export const AgentTimeline: React.FC<AgentTimelineProps> = ({
       <div className="space-y-1.5">
         {steps.map((step, idx) => {
           const isPlan = step.type === 'plan' && step.planItems && step.planItems.length > 0;
+          const isToolCall = step.type === 'tool_call';
           const isExpanded = isPlan ? true : (expandedStepIds[step.id] ?? false);
           const hasDetails = Boolean(step.content || step.toolArgs || step.toolResult || isPlan);
+
+          // 2027 Obsidian Terminal Runner for all Bash / Tool / File steps
+          if (isToolCall) {
+            const runnerStatus =
+              step.status === 'running'
+                ? 'running'
+                : step.status === 'failed'
+                  ? 'failed'
+                  : 'completed';
+            return (
+              <BashToolRunner
+                key={step.id || idx}
+                toolName={step.toolName}
+                title={step.title}
+                commandPreview={buildCommandPreview(step)}
+                status={runnerStatus}
+                durationMs={step.durationMs}
+                hasDetails={hasDetails}
+                isExpanded={isExpanded}
+                onToggle={() => toggleStep(step.id)}
+              >
+                <div className="px-3 pb-3 pt-2 text-xs space-y-2">
+                  {step.toolArgs && Object.keys(step.toolArgs).length > 0 && (
+                    <div>
+                      <div className="text-[10px] font-mono uppercase tracking-wider text-[#8E95A5] mb-1">
+                        Args
+                      </div>
+                      <pre className="p-2 rounded-lg bg-[#050608] border border-white/[0.05] overflow-x-auto text-cyan-200/85 text-[11px]">
+                        {JSON.stringify(step.toolArgs, null, 2)}
+                      </pre>
+                    </div>
+                  )}
+
+                  {step.toolResult !== undefined && (
+                    <div>
+                      <div className="text-[10px] font-mono uppercase tracking-wider text-[#8E95A5] mb-1">
+                        Stdout
+                      </div>
+                      <pre className="p-2 rounded-lg bg-[#050608] border border-white/[0.05] overflow-x-auto text-emerald-300/90 text-[11px] max-h-48 overflow-y-auto">
+                        {JSON.stringify(step.toolResult, null, 2)}
+                      </pre>
+                    </div>
+                  )}
+                </div>
+              </BashToolRunner>
+            );
+          }
 
           return (
             <div
               key={step.id || idx}
-              className="rounded-xl bg-[#14161D] border border-white/[0.06] overflow-hidden transition-colors hover:border-white/[0.11]"
+              className="rounded-xl bg-[#14161D]/90 border border-white/[0.06] overflow-hidden transition-colors hover:border-white/[0.11]"
             >
               <button
                 type="button"
@@ -107,9 +195,21 @@ export const AgentTimeline: React.FC<AgentTimelineProps> = ({
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <div className="w-6 h-6 rounded-lg bg-[#1B1E28] flex items-center justify-center shrink-0">
-                    {getToolIcon(step.toolName, step.type)}
+                    {step.type === 'thought' && step.status === 'running' ? (
+                      <NeuralOrb active size="sm" />
+                    ) : (
+                      getStepIcon(step.toolName, step.type)
+                    )}
                   </div>
-                  <span className="font-medium text-[#EAEAEA] truncate">{step.title}</span>
+                  <span
+                    className={`font-medium truncate ${
+                      step.status === 'running' && step.type === 'thought'
+                        ? 'shimmer-text-2027'
+                        : 'text-[#EAEAEA]'
+                    }`}
+                  >
+                    {step.title}
+                  </span>
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0 ml-2">
@@ -119,9 +219,7 @@ export const AgentTimeline: React.FC<AgentTimelineProps> = ({
                     </span>
                   )}
 
-                  {step.status === 'running' && (
-                    <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                  )}
+                  {step.status === 'running' && <NeuralOrb active size="sm" />}
                   {step.status === 'completed' && step.type !== 'retry' && (
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
                   )}
@@ -159,30 +257,20 @@ export const AgentTimeline: React.FC<AgentTimelineProps> = ({
                       {step.content}
                     </div>
                   )}
-
-                  {step.toolArgs && Object.keys(step.toolArgs).length > 0 && (
-                    <div>
-                      <div className="text-[10.5px] font-medium text-[#8E95A5] mb-1">Input</div>
-                      <pre className="p-2 rounded-lg bg-[#0B0C10] border border-white/[0.05] overflow-x-auto text-amber-300/90 text-[11px]">
-                        {JSON.stringify(step.toolArgs, null, 2)}
-                      </pre>
-                    </div>
-                  )}
-
-                  {step.toolResult !== undefined && (
-                    <div>
-                      <div className="text-[10.5px] font-medium text-[#8E95A5] mb-1">Output</div>
-                      <pre className="p-2 rounded-lg bg-[#0B0C10] border border-white/[0.05] overflow-x-auto text-emerald-300/90 text-[11px] max-h-48 overflow-y-auto">
-                        {JSON.stringify(step.toolResult, null, 2)}
-                      </pre>
-                    </div>
-                  )}
                 </div>
               )}
             </div>
           );
         })}
       </div>
+
+      {isStreaming && steps.length > 0 && steps[steps.length - 1]?.status !== 'running' && (
+        <ThinkingAuraBar
+          compact
+          active
+          phases={['Analyzing tool output', 'Planning next edit', 'Finalizing changes']}
+        />
+      )}
 
       {artifacts.length > 0 && (
         <div className="mt-2.5 p-2.5 rounded-xl bg-[#14161D] border border-white/[0.06]">

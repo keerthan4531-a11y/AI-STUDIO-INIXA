@@ -16,7 +16,7 @@ import { ArtifactsPreview } from '../../components/common/ArtifactsPreview';
 import { DataChartAgent } from '../agents/DataChartAgent';
 import { QuickStarterShelf } from './StudentToolkit';
 import { BoltStyleChatInput } from '../../components/ui/bolt-style-chat';
-import { LoadingBreadcrumb } from '../../components/ui/animated-loading-svg-text-shimmer';
+import { ThinkingAuraBar } from '../agents/AgentMotionStates';
 import { AgentTimeline } from '../agents/AgentTimeline';
 import { AgentStep, AgentArtifact } from '@/lib/mcp/types';
 
@@ -1270,15 +1270,18 @@ export function ChatInterface({ isCodex, isPdfMode, sessionId, onUpdateSessionTi
           )}
 
           {/* Loading state */}
-          {loading && !isStreaming && !isThinking && (
+          {loading && !isStreaming && !isThinking && !isAgentMode && (
             <div className="flex flex-col gap-3 w-full">
               <div className="flex items-center gap-2.5 w-full">
                 <div className="w-6 h-6 rounded-md bg-[#6D7CFF]/12 border border-[#6D7CFF]/25 flex items-center justify-center">
                   <InixaLogo size={13} className="text-[#A5B0FF]" />
                 </div>
-                <div className="flex items-center gap-2 text-[13px] text-[#A1A1B5]">
-                  <LoadingBreadcrumb text="Thinking" />
-                </div>
+                <ThinkingAuraBar
+                  compact
+                  active
+                  phases={['Thinking', 'Synthesizing', 'Refining answer']}
+                  showTimer
+                />
               </div>
               
               {searchSources.length > 0 && (

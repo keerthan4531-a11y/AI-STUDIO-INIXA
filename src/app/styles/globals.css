@@ -249,6 +249,112 @@
   background: transparent;
 }
 
+/* ============================================
+   2027 Agent Motion — Thinking Aura & Bash Terminal
+   ============================================ */
+
+@keyframes shimmerSweep2027 {
+  0% {
+    background-position: 200% 50%;
+  }
+  100% {
+    background-position: -200% 50%;
+  }
+}
+
+.shimmer-text-2027 {
+  background: linear-gradient(
+    90deg,
+    rgba(234, 234, 234, 0.42) 0%,
+    rgba(234, 234, 234, 0.42) 34%,
+    rgba(255, 255, 255, 0.96) 50%,
+    rgba(165, 176, 255, 0.92) 56%,
+    rgba(234, 234, 234, 0.42) 70%,
+    rgba(234, 234, 234, 0.42) 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmerSweep2027 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes neuralHaloSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.neural-halo-spin {
+  animation: neuralHaloSpin 2.6s linear infinite;
+}
+
+.neural-halo-spin-reverse {
+  animation: neuralHaloSpin 4.2s linear infinite reverse;
+}
+
+@keyframes neuralCorePulse {
+  0%, 100% {
+    transform: scale(0.86);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+}
+
+.neural-core-pulse {
+  animation: neuralCorePulse 2s ease-in-out infinite;
+}
+
+@keyframes terminalScanline {
+  0% {
+    transform: translateX(-120%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(260%);
+    opacity: 0;
+  }
+}
+
+.terminal-scanline {
+  animation: terminalScanline 1.85s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+@keyframes terminalRailSlide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(240%);
+  }
+}
+
+.terminal-rail-slide {
+  animation: terminalRailSlide 1.55s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes terminalCursorBlink {
+  0%, 48% {
+    opacity: 1;
+  }
+  52%, 100% {
+    opacity: 0;
+  }
+}
+
+.terminal-cursor-blink {
+  animation: terminalCursorBlink 0.92s steps(1, end) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -257,3 +363,4 @@
     scroll-behavior: auto !important;
   }
 }
+

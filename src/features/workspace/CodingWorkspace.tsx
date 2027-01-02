@@ -44,6 +44,7 @@ import GitHubConnectPanel, {
 } from '../github/GitHubConnectPanel';
 import { LocalLivePreview, type PreviewConsoleEntry } from './LocalLivePreview';
 import { CausalTraceCard } from '../agents/CausalTraceCard';
+import { ThinkingAuraBar } from '../agents/AgentMotionStates';
 import {
   buildTraceFromSteps,
   recordAgentTrace,
@@ -733,11 +734,16 @@ export function CodingWorkspace({
 
             {isRunning && (
               <div className="space-y-2">
-                <div className="flex items-center justify-between px-1">
-                  <span className="text-[12px] text-[#A5B0FF] font-medium">
-                    {statusText || 'Running agent…'}
-                  </span>
-                </div>
+                {liveSteps.length > 0 && (
+                  <div className="px-1">
+                    <ThinkingAuraBar
+                      compact
+                      active
+                      label={statusText || 'Running agent'}
+                      showTimer
+                    />
+                  </div>
+                )}
                 <AgentTimeline steps={liveSteps} artifacts={liveArtifacts} isStreaming />
               </div>
             )}
