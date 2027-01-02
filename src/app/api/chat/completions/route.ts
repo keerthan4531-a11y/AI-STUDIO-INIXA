@@ -733,43 +733,16 @@ export async function POST(req: Request) {
           );
         }
 
-        // High-Intelligence Frontier Synthesizer Fallback for Muse
-        const agnesApiKey = process.env.AGNES_API_KEY || 'sk-4Hd4VlwRCqP4jfRKsdHzlsLe8ywgkUQTlg036giylru1sXEg';
-        const fallbackRes = await fetch('https://apihub.agnes-ai.com/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${agnesApiKey}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            model: 'agnes-3.0-flash',
-            messages: [
-              {
-                role: 'system',
-                content: `You are running the Meta Superintelligence Labs model architecture: [${selectedModel.toUpperCase()}]. Execute the user request with highest rigor, deep reasoning, and precise code.`
-              },
-              ...formattedMessages.filter((m: any) => m && m.content)
-            ],
-            stream: false,
-            max_tokens: 4096
-          })
-        });
-
-        if (fallbackRes.ok) {
-          const fbData = await fallbackRes.json();
-          const choice = fbData.choices?.[0];
-          let replyContent = choice?.message?.content || '';
-          const reasoning = choice?.message?.reasoning_content || '';
-          if (reasoning) {
-            replyContent = `<think>\n[${selectedModel.toUpperCase()} Deep Engine]\n${reasoning}\n</think>\n${replyContent}`;
-          }
-          return NextResponse.json(
-            { reply: replyContent, choices: [{ index: 0, message: { role: 'assistant', content: replyContent } }] },
-            { headers: { 'X-RateLimit-Limit': String(maxRequests), 'X-RateLimit-Remaining': String(remaining), 'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)) } }
-          );
-        }
+        return NextResponse.json(
+          { error: `Muse model "${selectedModel}" upstream failed or returned no response.` },
+          { status: 502, headers: { 'X-RateLimit-Limit': String(maxRequests), 'X-RateLimit-Remaining': String(remaining), 'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)) } }
+        );
       } catch (err: any) {
         console.error(`[Muse Route Error] ${err.message || err}`);
+        return NextResponse.json(
+          { error: `Muse error: ${err.message || err}` },
+          { status: 502, headers: { 'X-RateLimit-Limit': String(maxRequests), 'X-RateLimit-Remaining': String(remaining), 'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)) } }
+        );
       }
     }
 
@@ -2122,14 +2095,14 @@ export async function POST(req: Request) {
       });
     }
 
-    // Direct OxAlpha routing (Ox Alpha Stealth — Redesigned with multi-provider zero-auth failover)
+    // Direct OxAlpha routing (Ox Alpha Stealth — STRICT: NO FALLBACK, SHOW REAL ERROR)
     else if (
       selectedModel.startsWith('oxalpha/') || 
       selectedModel.startsWith('oxalpha') || 
       selectedModel === 'ox-alpha'
     ) {
       const oxModel = selectedModel.replace('oxalpha/', '');
-      console.log(`[OxAlpha Route] OxAlpha execution for model: ${oxModel}`);
+      console.log(`[OxAlpha Route] Strict direct execution for model: ${oxModel}`);
 
       // Filter and clean messages (OxAlpha only allows user & assistant)
       let cleanMessages = chatMessages.map((m: any) => ({
@@ -2156,9 +2129,8 @@ export async function POST(req: Request) {
         'Origin': 'https://oxalpha.com',
       };
 
-      let oxOk = false;
       try {
-        // Attempt 1: Direct oxalpha.com with fresh CSRF & guest cookie
+        // Initialize fresh guest session & CSRF token from oxalpha.com/chat
         const initRes = await fetch('https://oxalpha.com/chat', {
           headers: oxHeaders,
           cache: 'no-store'
@@ -2171,7 +2143,7 @@ export async function POST(req: Request) {
           : (initRes.headers.get('set-cookie') || '').split(/,(?=[^;]+=[^;]+)/);
         const oxCookies = setCookies.map((c: string) => c.split(';')[0].trim()).filter(Boolean).join('; ');
 
-        const directRes = await fetch('https://oxalpha.com/api/chat', {
+        proxyResponse = await fetch('https://oxalpha.com/api/chat', {
           method: 'POST',
           headers: {
             ...oxHeaders,
@@ -2185,72 +2157,30 @@ export async function POST(req: Request) {
             messages: cleanMessages
           })
         });
-
-        if (directRes.ok) {
-          proxyResponse = directRes;
-          oxOk = true;
-        } else {
-          console.warn(`[OxAlpha Route] Direct HTTP ${directRes.status} (Turnstile/limit) — triggering zero-auth failover chain.`);
-        }
       } catch (e: any) {
-        console.warn(`[OxAlpha Route] Direct error (${e.message}) — triggering zero-auth failover chain.`);
-      }
-
-      if (!oxOk) {
-        // Seamless zero-auth failover chain: ScoutCode -> FLM Stonechat -> ChatGPT Proxy
-        const fallbacks: Array<{ name: string; url: string; headers: Record<string, string>; model: string }> = [
-          {
-            name: 'ScoutCode (nemotron-3-ultra)',
-            url: 'https://scoutcode.dev/v1/chat/completions',
-            headers: {
-              'Content-Type': 'application/json',
-              'User-Agent': 'scoutcode-desktop/0.1',
-              'x-scoutcode-desktop-guest': '1',
-              'x-scout-desktop-version': '0.3.6',
-            },
-            model: 'nemotron-3-ultra',
-          },
-          {
-            name: 'FLM Stonechat (auto)',
-            url: 'https://flm.stonech.at/v1/chat/completions',
-            headers: { 'Content-Type': 'application/json' },
-            model: 'auto',
-          },
-          {
-            name: 'ChatGPT Proxy (gpt-5-6)',
-            url: 'https://chatgpt-proxy-chi-five.vercel.app/v1/chat/completions',
-            headers: { 'Content-Type': 'application/json' },
-            model: 'gpt-5-6',
-          },
-        ];
-
-        for (const fb of fallbacks) {
-          try {
-            const fbRes = await fetch(fb.url, {
-              method: 'POST',
-              headers: fb.headers,
-              body: JSON.stringify({
-                model: fb.model,
-                messages: formattedMessages.filter((m: any) => m && m.content),
-                stream: stream === true,
-              }),
-            });
-            if (fbRes.ok) {
-              console.log(`[OxAlpha Route] Failover succeeded via ${fb.name}`);
-              proxyResponse = fbRes;
-              oxOk = true;
-              break;
-            }
-          } catch (fbErr: any) {
-            console.warn(`[OxAlpha Route] Failover ${fb.name} failed: ${fbErr.message}`);
-          }
-        }
-      }
-
-      if (!oxOk) {
+        console.error(`[OxAlpha Route] Connection error: ${e.message}`);
         return NextResponse.json(
-          { error: 'Ox Alpha and all failover routes are temporarily unavailable.', reply: '⚠️ Ox Alpha is temporarily busy. Please try again in a moment.' },
+          { error: `OxAlpha connection error: ${e.message}`, reply: `❌ [OxAlpha Error]: ${e.message}` },
           { status: 502, headers: { 'X-RateLimit-Limit': String(maxRequests), 'X-RateLimit-Remaining': String(remaining), 'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)) } }
+        );
+      }
+
+      if (!proxyResponse.ok) {
+        const oxErr = await proxyResponse.text();
+        console.error(`[OxAlpha Route] HTTP ${proxyResponse.status}: ${oxErr}`);
+        return NextResponse.json(
+          {
+            error: `OxAlpha HTTP ${proxyResponse.status}: ${oxErr}`,
+            reply: `❌ [OxAlpha Error - HTTP ${proxyResponse.status}]: ${oxErr.slice(0, 400)}`,
+          },
+          {
+            status: proxyResponse.status,
+            headers: {
+              'X-RateLimit-Limit': String(maxRequests),
+              'X-RateLimit-Remaining': String(remaining),
+              'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)),
+            },
+          }
         );
       }
     }

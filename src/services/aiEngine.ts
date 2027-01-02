@@ -286,7 +286,7 @@ export const AI_MODELS: AIModel[] = [
   },
 
   // ════════════════════════════════════════════════════════════════
-  // 🟣 OX ALPHA (Stealth Reasoning Model — Auto-Failover)
+  // 🟣 OX ALPHA (Stealth Reasoning Model — Strict Direct Route)
   // ════════════════════════════════════════════════════════════════
   {
     id: 'oxalpha-stealth',
@@ -297,7 +297,7 @@ export const AI_MODELS: AIModel[] = [
     badgeColor: 'violet',
     icon: 'Brain',
     iconColor: '#6e56cf',
-    description: 'Ox Alpha Stealth Reasoning Model — 1M context (auto-failover enabled)'
+    description: 'Ox Alpha Stealth Reasoning Model — 1M context (strict direct, no fallback)'
   },
 
   // ════════════════════════════════════════════════════════════════
