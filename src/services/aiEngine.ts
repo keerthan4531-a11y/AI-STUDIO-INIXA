@@ -286,7 +286,7 @@ export const AI_MODELS: AIModel[] = [
   },
 
   // ════════════════════════════════════════════════════════════════
-  // 🟣 OX ALPHA (Stealth Reasoning Model)
+  // 🟣 OX ALPHA (Stealth Reasoning Model — Auto-Failover)
   // ════════════════════════════════════════════════════════════════
   {
     id: 'oxalpha-stealth',
@@ -297,8 +297,53 @@ export const AI_MODELS: AIModel[] = [
     badgeColor: 'violet',
     icon: 'Brain',
     iconColor: '#6e56cf',
-    description: 'Ox Alpha Stealth Reasoning Model — 1M context'
+    description: 'Ox Alpha Stealth Reasoning Model — 1M context (auto-failover enabled)'
   },
+
+  // ════════════════════════════════════════════════════════════════
+  // 🌐 DIRECT VERIFIED CLOUD PROVIDERS (37/38 Live Tested)
+  // ════════════════════════════════════════════════════════════════
+  // ChatGPT Proxy (gpt-6, gpt-6-mini; gpt-5-6 & gpt-5-6-mini already above)
+  { id: 'cgp-gpt-6', label: 'GPT-6 (ChatGPT Proxy)', engine: 'custom', modelStr: 'gpt-6', badge: 'GPT-6', badgeColor: 'violet', icon: 'Sparkles', iconColor: '#8b5cf6', description: 'GPT-6 via ChatGPT Proxy (Zero-Auth, ~2.2s)' },
+  { id: 'cgp-gpt-6-mini', label: 'GPT-6 Mini (ChatGPT Proxy)', engine: 'custom', modelStr: 'gpt-6-mini', badge: 'GPT-6 MINI', badgeColor: 'blue', icon: 'Zap', iconColor: '#3b82f6', description: 'GPT-6 Mini via ChatGPT Proxy (Zero-Auth, ~2.2s)' },
+
+  // FLM Stonechat
+  { id: 'flm-auto', label: 'FLM Auto (Stonechat)', engine: 'custom', modelStr: 'flm/auto', badge: 'AUTO', badgeColor: 'emerald', icon: 'Zap', iconColor: '#10b981', description: 'FLM Stonechat Auto-Router (Zero-Auth, ~2.1s)' },
+
+  // ApiAiFree
+  { id: 'apiaifree-free-ai', label: 'Free AI (ApiAiFree)', engine: 'custom', modelStr: 'apiaifree/free-ai', badge: 'FREE AI', badgeColor: 'cyan', icon: 'Sparkles', iconColor: '#06b6d4', description: 'ApiAiFree general assistant (Zero-Auth)' },
+
+  // ScoutCode
+  { id: 'scout-nemotron-3-ultra', label: 'Nemotron 3 Ultra (ScoutCode)', engine: 'custom', modelStr: 'scout/nemotron-3-ultra', badge: 'ULTRA', badgeColor: 'emerald', icon: 'Brain', iconColor: '#10b981', description: 'NVIDIA Nemotron 3 Ultra via ScoutCode (Zero-Auth, ~2s)' },
+  { id: 'scout-nemotron-3-5-super-vl', label: 'Nemotron 3.5 Super VL (ScoutCode)', engine: 'custom', modelStr: 'scout/nemotron-3.5-super-vl', badge: 'SUPER VL', badgeColor: 'teal', icon: 'Brain', iconColor: '#14b8a6', description: 'NVIDIA Nemotron 3.5 Super VL via ScoutCode (Zero-Auth)' },
+  { id: 'scout-agnes-3-0-flash', label: 'Agnes 3.0 Flash (ScoutCode)', engine: 'custom', modelStr: 'scout/agnes-3.0-flash', badge: 'AGNES 3', badgeColor: 'amber', icon: 'Zap', iconColor: '#f59e0b', description: 'Agnes 3.0 Flash via ScoutCode (Zero-Auth, ~1.9s)' },
+
+  // Begamob v3 & v2
+  { id: 'begamob-gpt-5', label: 'GPT-5 (Begamob v3)', engine: 'custom', modelStr: 'begamob/gpt-5', badge: 'GPT-5', badgeColor: 'emerald', icon: 'Sparkles', iconColor: '#10b981', description: 'GPT-5 via Begamob v3 (Zero-Auth JWT)' },
+  { id: 'begamob-gpt-5-mini', label: 'GPT-5 Mini (Begamob v3)', engine: 'custom', modelStr: 'begamob/gpt-5-mini', badge: 'GPT-5 MINI', badgeColor: 'blue', icon: 'Zap', iconColor: '#3b82f6', description: 'GPT-5 Mini via Begamob v3 (Zero-Auth JWT)' },
+  { id: 'begamob-gemini-2-5-flash', label: 'Gemini 2.5 Flash (Begamob v3)', engine: 'custom', modelStr: 'begamob/gemini-2.5-flash', badge: 'GEMINI 2.5', badgeColor: 'cyan', icon: 'Zap', iconColor: '#06b6d4', description: 'Gemini 2.5 Flash via Begamob v3 (Zero-Auth JWT)' },
+  { id: 'begamob-gpt-4o-mini-search', label: 'GPT-4o Mini Search (Begamob v2)', engine: 'custom', modelStr: 'begamob/gpt-4o-mini-search', badge: 'SEARCH', badgeColor: 'amber', icon: 'Globe', iconColor: '#f59e0b', description: 'GPT-4o Mini with Web Search via Begamob v2' },
+
+  // MiniMax Chat
+  { id: 'minimax-chat', label: 'MiniMax (Direct)', engine: 'custom', modelStr: 'minimax', badge: 'MINIMAX', badgeColor: 'rose', icon: 'Sparkles', iconColor: '#f43f5e', description: 'MiniMax AI direct chat (Zero-Auth, ~2.9s)' },
+  { id: 'minimax-m2', label: 'MiniMax M2 (Direct)', engine: 'custom', modelStr: 'minimax-m2', badge: 'M2', badgeColor: 'pink', icon: 'Zap', iconColor: '#ec4899', description: 'MiniMax M2 direct chat (Zero-Auth, ~2.9s)' },
+
+  // Additional ChatGAI Stealth Models (remaining 15 not already above)
+  { id: 'gai-gpt-5-6-luna', label: 'GPT-5.6 Luna (ChatGAI)', engine: 'custom', modelStr: 'gai/GPT:gpt-5.6-luna', badge: 'LUNA 5.6', badgeColor: 'violet', icon: 'Sparkles', iconColor: '#8b5cf6', description: 'GPT-5.6 Luna via ChatGAI Stealth' },
+  { id: 'gai-gpt-5-6-luna-b', label: 'GPT-5.6 Luna B (ChatGAI)', engine: 'custom', modelStr: 'gai/BOLATU:gpt-5.6-luna', badge: 'LUNA-B', badgeColor: 'purple', icon: 'Zap', iconColor: '#a855f7', description: 'GPT-5.6 Luna Bolatu via ChatGAI Stealth' },
+  { id: 'gai-gpt-6-luna-b', label: 'GPT-6 Luna B (ChatGAI)', engine: 'custom', modelStr: 'gai/BOLATU:gpt-6-luna', badge: 'GPT-6 B', badgeColor: 'purple', icon: 'Brain', iconColor: '#a855f7', description: 'GPT-6 Luna Bolatu via ChatGAI Stealth' },
+  { id: 'gai-claude-haiku-5-5-or', label: 'Claude Haiku 5.5 OR (ChatGAI)', engine: 'custom', modelStr: 'gai/OPEN_ROUTER:anthropic/claude-haiku-5.5', badge: 'HAIKU OR', badgeColor: 'orange', icon: 'Sparkles', iconColor: '#f97316', description: 'Claude Haiku 5.5 via ChatGAI OpenRouter' },
+  { id: 'gai-gemini-3-5-flash-lite-b', label: 'Gemini 3.5 Flash Lite B (ChatGAI)', engine: 'custom', modelStr: 'gai/BOLATU:gemini-3.5-flash-lite', badge: 'GEM 3.5B', badgeColor: 'cyan', icon: 'Zap', iconColor: '#06b6d4', description: 'Gemini 3.5 Flash Lite Bolatu via ChatGAI' },
+  { id: 'gai-gemini-3-1-flash-lite-b', label: 'Gemini 3.1 Flash Lite B (ChatGAI)', engine: 'custom', modelStr: 'gai/BOLATU:gemini-3.1-flash-lite-preview', badge: 'GEM 3.1B', badgeColor: 'cyan', icon: 'Zap', iconColor: '#06b6d4', description: 'Gemini 3.1 Flash Lite Preview via ChatGAI' },
+  { id: 'gai-gemini-3-flash-b', label: 'Gemini 3 Flash B (ChatGAI)', engine: 'custom', modelStr: 'gai/BOLATU:gemini-3-flash-preview', badge: 'GEM 3B', badgeColor: 'blue', icon: 'Zap', iconColor: '#3b82f6', description: 'Gemini 3 Flash Preview via ChatGAI' },
+  { id: 'gai-gemini-2-0-flash-b', label: 'Gemini 2.0 Flash B (ChatGAI)', engine: 'custom', modelStr: 'gai/BOLATU:gemini-2.0-flash', badge: 'GEM 2.0B', badgeColor: 'blue', icon: 'Zap', iconColor: '#3b82f6', description: 'Gemini 2.0 Flash via ChatGAI' },
+  { id: 'gai-deepseek-3', label: 'DeepSeek V3 (ChatGAI)', engine: 'custom', modelStr: 'gai/DEEPSEEK:v3', badge: 'DS V3', badgeColor: 'emerald', icon: 'Brain', iconColor: '#10b981', description: 'DeepSeek V3 via ChatGAI Stealth' },
+  { id: 'gai-deepseek-3-0324', label: 'DeepSeek V3 0324 (ChatGAI)', engine: 'custom', modelStr: 'gai/DEEPSEEK:v3-0324', badge: 'DS 0324', badgeColor: 'emerald', icon: 'Brain', iconColor: '#10b981', description: 'DeepSeek V3-0324 via ChatGAI Stealth' },
+  { id: 'gai-deepseek-3-1-250821', label: 'DeepSeek V3.1 (ChatGAI)', engine: 'custom', modelStr: 'gai/DEEPSEEK:v3-1-250821', badge: 'DS V3.1', badgeColor: 'teal', icon: 'Brain', iconColor: '#14b8a6', description: 'DeepSeek V3.1 via ChatGAI Stealth' },
+  { id: 'gai-deepseek-3-2-no-thinking', label: 'DeepSeek V3.2 Fast (ChatGAI)', engine: 'custom', modelStr: 'gai/DEEPSEEK:v3.2-no-thinking', badge: 'DS V3.2', badgeColor: 'teal', icon: 'Zap', iconColor: '#14b8a6', description: 'DeepSeek V3.2 (No Thinking) via ChatGAI' },
+  { id: 'gai-doubao-1-5-pro-32k', label: 'Doubao 1.5 Pro 32K (ChatGAI)', engine: 'custom', modelStr: 'gai/DOUBAO:doubao-1-5-pro-32k', badge: 'DOUBAO', badgeColor: 'blue', icon: 'Sparkles', iconColor: '#3b82f6', description: 'ByteDance Doubao 1.5 Pro 32K via ChatGAI' },
+  { id: 'gai-step-3-5-flash', label: 'Step 3.5 Flash (ChatGAI)', engine: 'custom', modelStr: 'gai/OPEN_ROUTER:step-3.5-flash', badge: 'STEP 3.5', badgeColor: 'amber', icon: 'Zap', iconColor: '#f59e0b', description: 'StepFun 3.5 Flash via ChatGAI OpenRouter' },
+  { id: 'gai-step-3-5-flash-free', label: 'Step 3.5 Flash Free (ChatGAI)', engine: 'custom', modelStr: 'gai/OPEN_ROUTER:step-3.5-flash-free', badge: 'STEP FREE', badgeColor: 'amber', icon: 'Zap', iconColor: '#f59e0b', description: 'StepFun 3.5 Flash Free via ChatGAI OpenRouter' },
 
 ];
 

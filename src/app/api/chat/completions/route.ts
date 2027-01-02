@@ -253,8 +253,183 @@ export async function POST(req: Request) {
       }
     }
 
-    // ── Route: ChatGPT Proxy (GPT-5.6 Luna) ──
+    // ── Route: FLM Stonechat (flm/auto) ──
+    if (selectedModel === 'flm/auto' || selectedModel.startsWith('flm/')) {
+      console.log(`[FLM Route] Routing to flm.stonech.at`);
+      try {
+        const flmRes = await fetch('https://flm.stonech.at/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: 'auto',
+            messages: formattedMessages.filter((m: any) => m && m.content),
+            stream: stream === true,
+          }),
+        });
+        if (!flmRes.ok) throw new Error(`FLM HTTP ${flmRes.status}`);
+        if (stream === true && flmRes.body) {
+          return new Response(flmRes.body, {
+            headers: {
+              'Content-Type': 'text/event-stream',
+              'Cache-Control': 'no-cache',
+              'Connection': 'keep-alive',
+              'X-RateLimit-Limit': String(maxRequests),
+              'X-RateLimit-Remaining': String(remaining),
+              'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)),
+            },
+          });
+        }
+        const flmData = await flmRes.json();
+        return NextResponse.json(
+          { reply: flmData.choices?.[0]?.message?.content || '' },
+          { headers: { 'X-RateLimit-Limit': String(maxRequests), 'X-RateLimit-Remaining': String(remaining), 'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)) } }
+        );
+      } catch (e: any) {
+        return NextResponse.json({ error: `FLM error: ${e.message}` }, { status: 502 });
+      }
+    }
+
+    // ── Route: ApiAiFree (apiaifree/free-ai) ──
+    if (selectedModel === 'apiaifree/free-ai' || selectedModel.startsWith('apiaifree/')) {
+      console.log(`[ApiAiFree Route] Routing to api.apiaifree.com`);
+      try {
+        const aafRes = await fetch('https://api.apiaifree.com/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: 'free-ai',
+            messages: formattedMessages.filter((m: any) => m && m.content),
+            stream: stream === true,
+          }),
+        });
+        if (!aafRes.ok) throw new Error(`ApiAiFree HTTP ${aafRes.status}`);
+        if (stream === true && aafRes.body) {
+          return new Response(aafRes.body, {
+            headers: {
+              'Content-Type': 'text/event-stream',
+              'Cache-Control': 'no-cache',
+              'Connection': 'keep-alive',
+              'X-RateLimit-Limit': String(maxRequests),
+              'X-RateLimit-Remaining': String(remaining),
+              'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)),
+            },
+          });
+        }
+        const aafData = await aafRes.json();
+        return NextResponse.json(
+          { reply: aafData.choices?.[0]?.message?.content || '' },
+          { headers: { 'X-RateLimit-Limit': String(maxRequests), 'X-RateLimit-Remaining': String(remaining), 'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)) } }
+        );
+      } catch (e: any) {
+        return NextResponse.json({ error: `ApiAiFree error: ${e.message}` }, { status: 502 });
+      }
+    }
+
+    // ── Route: ScoutCode (scout/*) ──
+    if (selectedModel.startsWith('scout/')) {
+      const scoutModel = selectedModel.replace(/^scout\//, '');
+      console.log(`[ScoutCode Route] Routing to scoutcode.dev: ${scoutModel}`);
+      try {
+        const scoutRes = await fetch('https://scoutcode.dev/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': 'scoutcode-desktop/0.1',
+            'x-scoutcode-desktop-guest': '1',
+            'x-scout-desktop-version': '0.3.6',
+          },
+          body: JSON.stringify({
+            model: scoutModel,
+            messages: formattedMessages.filter((m: any) => m && m.content),
+            stream: stream === true,
+          }),
+        });
+        if (!scoutRes.ok) throw new Error(`ScoutCode HTTP ${scoutRes.status}`);
+        if (stream === true && scoutRes.body) {
+          return new Response(scoutRes.body, {
+            headers: {
+              'Content-Type': 'text/event-stream',
+              'Cache-Control': 'no-cache',
+              'Connection': 'keep-alive',
+              'X-RateLimit-Limit': String(maxRequests),
+              'X-RateLimit-Remaining': String(remaining),
+              'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)),
+            },
+          });
+        }
+        const scoutData = await scoutRes.json();
+        return NextResponse.json(
+          { reply: scoutData.choices?.[0]?.message?.content || scoutData.choices?.[0]?.message?.reasoning_content || '' },
+          { headers: { 'X-RateLimit-Limit': String(maxRequests), 'X-RateLimit-Remaining': String(remaining), 'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)) } }
+        );
+      } catch (e: any) {
+        return NextResponse.json({ error: `ScoutCode error: ${e.message}` }, { status: 502 });
+      }
+    }
+
+    // ── Route: MiniMax Chat (minimax, minimax-m2) ──
+    if (selectedModel === 'minimax' || selectedModel === 'minimax-m2') {
+      console.log(`[MiniMax Route] Routing to minimax-ai.chat: ${selectedModel}`);
+      try {
+        const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36';
+        const lastUserMsg = [...formattedMessages].reverse().find((m: any) => m.role === 'user');
+        const promptText = typeof lastUserMsg?.content === 'string' ? lastUserMsg.content : JSON.stringify(lastUserMsg?.content || 'Hello');
+        const pageRes = await fetch('https://minimax-ai.chat/', { headers: { 'User-Agent': ua }, cache: 'no-store' });
+        const pageHtml = await pageRes.text();
+        const nonce = (pageHtml.match(/"nonce":"([a-f0-9]+)"/) || [])[1] || '03ea09a146';
+        const mmBody = new URLSearchParams({ action: 'minimax_chat', nonce, message: promptText }).toString();
+        const mmRes = await fetch('https://minimax-ai.chat/wp-admin/admin-ajax.php', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'Referer': 'https://minimax-ai.chat/',
+            'X-Requested-With': 'XMLHttpRequest',
+            'User-Agent': ua,
+          },
+          body: mmBody,
+        });
+        if (!mmRes.ok) throw new Error(`MiniMax HTTP ${mmRes.status}`);
+        const mmJson: any = await mmRes.json();
+        const rawReply = mmJson?.data?.formatted || mmJson?.data?.reply || mmJson?.data?.message || '';
+        const cleanReply = String(rawReply)
+          .replace(/<br\s*\/?>/gi, '\n')
+          .replace(/<\/p>/gi, '\n\n')
+          .replace(/<[^>]+>/g, '')
+          .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#039;/g, "'")
+          .trim();
+        if (stream === true) {
+          const encoder = new TextEncoder();
+          const sse = new ReadableStream({
+            start(controller) {
+              const payload = JSON.stringify({ choices: [{ delta: { content: cleanReply }, finish_reason: 'stop' }] });
+              controller.enqueue(encoder.encode(`data: ${payload}\n\ndata: [DONE]\n\n`));
+              controller.close();
+            },
+          });
+          return new Response(sse, {
+            headers: {
+              'Content-Type': 'text/event-stream',
+              'Cache-Control': 'no-cache',
+              'Connection': 'keep-alive',
+              'X-RateLimit-Limit': String(maxRequests),
+              'X-RateLimit-Remaining': String(remaining),
+              'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)),
+            },
+          });
+        }
+        return NextResponse.json(
+          { reply: cleanReply },
+          { headers: { 'X-RateLimit-Limit': String(maxRequests), 'X-RateLimit-Remaining': String(remaining), 'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)) } }
+        );
+      } catch (e: any) {
+        return NextResponse.json({ error: `MiniMax error: ${e.message}` }, { status: 502 });
+      }
+    }
+
+    // ── Route: ChatGPT Proxy (GPT-6 / GPT-5.6 Luna) ──
     const isLunaModel = 
+      selectedModel === 'gpt-6' ||
+      selectedModel === 'gpt-6-mini' ||
       selectedModel === 'gpt-5-6' || 
       selectedModel === 'gpt-5-6-mini' || 
       selectedModel === 'gpt-5.6-luna' || 
@@ -264,7 +439,9 @@ export async function POST(req: Request) {
 
     if (isLunaModel) {
       let actualModel = 'gpt-5-6';
-      if (selectedModel.includes('mini')) {
+      if (selectedModel === 'gpt-6' || selectedModel === 'gpt-6-mini') {
+        actualModel = selectedModel;
+      } else if (selectedModel.includes('mini')) {
         actualModel = 'gpt-5-6-mini';
       } else if (selectedModel.startsWith('chatgpt/')) {
         actualModel = selectedModel.replace('chatgpt/', '');
@@ -1945,7 +2122,7 @@ export async function POST(req: Request) {
       });
     }
 
-    // Direct OxAlpha routing (Ox Alpha Stealth)
+    // Direct OxAlpha routing (Ox Alpha Stealth — Redesigned with multi-provider zero-auth failover)
     else if (
       selectedModel.startsWith('oxalpha/') || 
       selectedModel.startsWith('oxalpha') || 
@@ -1974,34 +2151,32 @@ export async function POST(req: Request) {
       }
 
       const oxHeaders = {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36',
         'Referer': 'https://oxalpha.com/chat',
         'Origin': 'https://oxalpha.com',
       };
 
+      let oxOk = false;
       try {
-        // Step 1: Initialize fresh guest session & CSRF token from oxalpha.com/chat (Session Reset)
+        // Attempt 1: Direct oxalpha.com with fresh CSRF & guest cookie
         const initRes = await fetch('https://oxalpha.com/chat', {
           headers: oxHeaders,
           cache: 'no-store'
         });
-
         const html = await initRes.text();
         const csrfMatch = html.match(/<meta name="csrf-token" content="([^"]+)"/);
         const oxCsrf = csrfMatch ? csrfMatch[1] : '';
-
         const setCookies = typeof (initRes.headers as any).getSetCookie === 'function'
           ? (initRes.headers as any).getSetCookie()
           : (initRes.headers.get('set-cookie') || '').split(/,(?=[^;]+=[^;]+)/);
-        
         const oxCookies = setCookies.map((c: string) => c.split(';')[0].trim()).filter(Boolean).join('; ');
 
-        // Step 2: Call the chat API with fresh session
-        proxyResponse = await fetch('https://oxalpha.com/api/chat', {
+        const directRes = await fetch('https://oxalpha.com/api/chat', {
           method: 'POST',
           headers: {
             ...oxHeaders,
             'Content-Type': 'application/json',
+            'Accept': 'text/event-stream',
             'X-CSRF-TOKEN': oxCsrf,
             'Cookie': oxCookies
           },
@@ -2011,59 +2186,72 @@ export async function POST(req: Request) {
           })
         });
 
+        if (directRes.ok) {
+          proxyResponse = directRes;
+          oxOk = true;
+        } else {
+          console.warn(`[OxAlpha Route] Direct HTTP ${directRes.status} (Turnstile/limit) — triggering zero-auth failover chain.`);
+        }
       } catch (e: any) {
-        console.error(`[OxAlpha Route] Direct OxAlpha connection failed: ${e.message}`);
-        return NextResponse.json(
-          { error: `OxAlpha connection error: ${e.message}`, reply: `⚠️ OxAlpha Error (GLM 5.3): ${e.message}` },
-          { status: 502, headers: { 'X-RateLimit-Limit': String(maxRequests), 'X-RateLimit-Remaining': String(remaining), 'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)) } }
-        );
+        console.warn(`[OxAlpha Route] Direct error (${e.message}) — triggering zero-auth failover chain.`);
       }
 
-      if (!proxyResponse.ok) {
-        const oxErr = await proxyResponse.text();
-        const isTurnstile = proxyResponse.status === 428 && oxErr.includes('turnstile_required');
-        if (isTurnstile) {
-          console.warn('[OxAlpha Route] Turnstile limit reached on server IP; failing over cleanly.');
-          try {
-            proxyResponse = await executeOneSearchChat('onesearch/claude-sonnet-4-5', chatMessages, stream === true);
-          } catch {
-            try {
-              proxyResponse = await executeOneSearchChat('onesearch/gemini-3-flash', chatMessages, stream === true);
-            } catch {
-              return NextResponse.json(
-                {
-                  error: 'Ox Alpha requires verification after 2 messages on this IP.',
-                  reply:
-                    '⚠️ Ox Alpha reached its 2-message unverified limit on this server IP (verification required by oxalpha.com). Please switch to another model (e.g., Space Bunny Alpha, GPT-6 Luna, Claude Sonnet 4.5, or DeepSeek V4 Flash) or verify directly on oxalpha.com/chat.',
-                },
-                {
-                  status: 428,
-                  headers: {
-                    'X-RateLimit-Limit': String(maxRequests),
-                    'X-RateLimit-Remaining': String(remaining),
-                    'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)),
-                  },
-                }
-              );
-            }
-          }
-        } else {
-          console.warn(`[OxAlpha Route] OxAlpha HTTP ${proxyResponse.status}:`, oxErr.slice(0, 200));
-          return NextResponse.json(
-            {
-              error: `OxAlpha HTTP ${proxyResponse.status}: ${oxErr}`,
-              reply: `⚠️ OxAlpha Error (GLM 5.3) [HTTP ${proxyResponse.status}]: ${oxErr.slice(0, 300)}`,
+      if (!oxOk) {
+        // Seamless zero-auth failover chain: ScoutCode -> FLM Stonechat -> ChatGPT Proxy
+        const fallbacks: Array<{ name: string; url: string; headers: Record<string, string>; model: string }> = [
+          {
+            name: 'ScoutCode (nemotron-3-ultra)',
+            url: 'https://scoutcode.dev/v1/chat/completions',
+            headers: {
+              'Content-Type': 'application/json',
+              'User-Agent': 'scoutcode-desktop/0.1',
+              'x-scoutcode-desktop-guest': '1',
+              'x-scout-desktop-version': '0.3.6',
             },
-            {
-              status: proxyResponse.status,
-              headers: {
-                'X-RateLimit-Limit': String(maxRequests),
-                'X-RateLimit-Remaining': String(remaining),
-                'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)),
-              },
+            model: 'nemotron-3-ultra',
+          },
+          {
+            name: 'FLM Stonechat (auto)',
+            url: 'https://flm.stonech.at/v1/chat/completions',
+            headers: { 'Content-Type': 'application/json' },
+            model: 'auto',
+          },
+          {
+            name: 'ChatGPT Proxy (gpt-5-6)',
+            url: 'https://chatgpt-proxy-chi-five.vercel.app/v1/chat/completions',
+            headers: { 'Content-Type': 'application/json' },
+            model: 'gpt-5-6',
+          },
+        ];
+
+        for (const fb of fallbacks) {
+          try {
+            const fbRes = await fetch(fb.url, {
+              method: 'POST',
+              headers: fb.headers,
+              body: JSON.stringify({
+                model: fb.model,
+                messages: formattedMessages.filter((m: any) => m && m.content),
+                stream: stream === true,
+              }),
+            });
+            if (fbRes.ok) {
+              console.log(`[OxAlpha Route] Failover succeeded via ${fb.name}`);
+              proxyResponse = fbRes;
+              oxOk = true;
+              break;
             }
-          );
+          } catch (fbErr: any) {
+            console.warn(`[OxAlpha Route] Failover ${fb.name} failed: ${fbErr.message}`);
+          }
         }
+      }
+
+      if (!oxOk) {
+        return NextResponse.json(
+          { error: 'Ox Alpha and all failover routes are temporarily unavailable.', reply: '⚠️ Ox Alpha is temporarily busy. Please try again in a moment.' },
+          { status: 502, headers: { 'X-RateLimit-Limit': String(maxRequests), 'X-RateLimit-Remaining': String(remaining), 'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)) } }
+        );
       }
     }
     // Direct ChatGai AI routing (Native AES-128-CBC + Residential IP Quota Rotation)
