@@ -2095,122 +2095,39 @@ export async function POST(req: Request) {
       });
     }
 
-    // Direct OxAlpha routing (Ox Alpha Stealth — STRICT: NO FALLBACK, Persistent Session Reuse)
+    // Direct OxAlpha routing (via user's own Cloudflare Worker — STRICT: NO FALLBACK, works on Vercel)
     else if (
       selectedModel.startsWith('oxalpha/') || 
       selectedModel.startsWith('oxalpha') || 
       selectedModel === 'ox-alpha'
     ) {
-      const oxModel = selectedModel.replace('oxalpha/', '');
-      console.log(`[OxAlpha Route] Strict direct execution for model: ${oxModel}`);
-
-      // Filter and clean messages (OxAlpha only allows user & assistant)
-      let cleanMessages = chatMessages.map((m: any) => ({
-        role: m.role,
-        content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content)
-      }));
-      const systemParts = cleanMessages.filter((m: any) => m.role === 'system').map((m: any) => m.content);
-      cleanMessages = cleanMessages.filter((m: any) => m.role !== 'system');
-      if (systemParts.length > 0 && cleanMessages.length > 0) {
-        const firstUserIdx = cleanMessages.findIndex((m: any) => m.role === 'user');
-        if (firstUserIdx !== -1) {
-          cleanMessages[firstUserIdx] = {
-            role: 'user',
-            content: systemParts.join('\n') + '\n\n' + cleanMessages[firstUserIdx].content
-          };
-        } else {
-          cleanMessages.unshift({ role: 'user', content: systemParts.join('\n') });
-        }
-      }
-
-      const oxHeaders = {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36',
-        'Referer': 'https://oxalpha.com/chat',
-        'Origin': 'https://oxalpha.com',
-      };
-
-      const g = globalThis as any;
-      if (!g.__oxSession) {
-        g.__oxSession = { csrf: '', cookieMap: new Map<string, string>(), updatedAt: 0 };
-      }
-      const oxSession = g.__oxSession as { csrf: string; cookieMap: Map<string, string>; updatedAt: number };
-
-      const absorbOxCookies = (res: Response) => {
-        const list = typeof (res.headers as any).getSetCookie === 'function'
-          ? (res.headers as any).getSetCookie()
-          : (res.headers.get('set-cookie') || '').split(/,(?=[^;]+=[^;]+)/);
-        for (const raw of list) {
-          const pair = String(raw).split(';')[0].trim();
-          const eq = pair.indexOf('=');
-          if (eq > 0) {
-            oxSession.cookieMap.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim());
-          }
-        }
-      };
-
-      const getOxCookieHeader = () =>
-        Array.from(oxSession.cookieMap.entries()).map(([k, v]) => `${k}=${v}`).join('; ');
+      const cfWorkerBase = (process.env.CF_WORKER_URL || 'https://ultimate-ai-worker.haruyhari930.workers.dev').replace(/\/$/, '');
+      console.log(`[OxAlpha Route] Strict routing via CF Worker: ${cfWorkerBase}`);
 
       try {
-        // Optional user-verified session from .env (OXALPHA_COOKIE / OXALPHA_CSRF) takes precedence
-        const envCsrf = process.env.OXALPHA_CSRF?.trim();
-        const envCookie = process.env.OXALPHA_COOKIE?.trim();
-
-        let activeCsrf = envCsrf || oxSession.csrf;
-        let activeCookie = envCookie || getOxCookieHeader();
-
-        // Initialize or refresh guest session only when missing or older than 30 minutes
-        if (!activeCsrf || !activeCookie || (!envCookie && Date.now() - oxSession.updatedAt > 30 * 60 * 1000)) {
-          const initRes = await fetch('https://oxalpha.com/chat', {
-            headers: oxHeaders,
-            cache: 'no-store'
-          });
-          const html = await initRes.text();
-          const csrfMatch = html.match(/<meta name="csrf-token" content="([^"]+)"/);
-          if (csrfMatch) oxSession.csrf = csrfMatch[1];
-          absorbOxCookies(initRes);
-          oxSession.updatedAt = Date.now();
-          activeCsrf = envCsrf || oxSession.csrf;
-          activeCookie = envCookie || getOxCookieHeader();
-        }
-
-        proxyResponse = await fetch('https://oxalpha.com/api/chat', {
+        proxyResponse = await fetch(`${cfWorkerBase}/v1/chat/completions`, {
           method: 'POST',
           headers: {
-            ...oxHeaders,
             'Content-Type': 'application/json',
-            'Accept': 'text/event-stream',
-            'X-CSRF-TOKEN': activeCsrf,
-            'Cookie': activeCookie
+            'Accept': stream === true ? 'text/event-stream' : 'application/json',
           },
           body: JSON.stringify({
-            model: 'z-ai/glm-5.3-flash',
-            messages: cleanMessages
-          })
+            model: 'ox-alpha',
+            messages: formattedMessages.filter((m: any) => m && m.content),
+            stream: stream === true,
+          }),
         });
-
-        // Persist refreshed session cookies from response (mirrors browser credentials: "include")
-        if (!envCookie && proxyResponse.ok) {
-          absorbOxCookies(proxyResponse);
-          oxSession.updatedAt = Date.now();
-        }
       } catch (e: any) {
-        console.error(`[OxAlpha Route] Connection error: ${e.message}`);
+        console.error(`[OxAlpha Route] CF Worker connection error: ${e.message}`);
         return NextResponse.json(
-          { error: `OxAlpha connection error: ${e.message}`, reply: `❌ [OxAlpha Error]: ${e.message}` },
+          { error: `OxAlpha worker error: ${e.message}`, reply: `❌ [OxAlpha Error]: ${e.message}` },
           { status: 502, headers: { 'X-RateLimit-Limit': String(maxRequests), 'X-RateLimit-Remaining': String(remaining), 'X-RateLimit-Reset': String(Math.ceil(resetTime / 1000)) } }
         );
       }
 
       if (!proxyResponse.ok) {
         const oxErr = await proxyResponse.text();
-        console.error(`[OxAlpha Route] HTTP ${proxyResponse.status}: ${oxErr}`);
-        // If CSRF expired (419), clear cached session so next request re-initializes cleanly
-        if (proxyResponse.status === 419) {
-          oxSession.csrf = '';
-          oxSession.cookieMap.clear();
-          oxSession.updatedAt = 0;
-        }
+        console.error(`[OxAlpha Route] CF Worker HTTP ${proxyResponse.status}: ${oxErr}`);
         return NextResponse.json(
           {
             error: `OxAlpha HTTP ${proxyResponse.status}: ${oxErr}`,
